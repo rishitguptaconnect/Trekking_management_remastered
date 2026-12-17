@@ -1,0 +1,84 @@
+body {
+  min-height: 100vh;
+}
+
+.navbar-brand {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.navbar-nav .nav-link[aria-current="page"] {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 0.35rem;
+  text-decoration-thickness: 2px;
+}
+
+.auth-card {
+  width: min(460px, 100%);
+  margin: 1.5rem auto;
+}
+
+.app-dialog {
+  width: min(640px, calc(100dvw - 1.5rem));
+  max-height: min(90dvh, 780px);
+  overflow-y: auto;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.table-region {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+
+.table-region thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.status-tablist {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  border-block-end: 1px solid var(--bs-border-color);
+  gap: 0.25rem;
+}
+
+.status-tab {
+  position: relative;
+  flex: none;
+  background: transparent;
+  border: 0;
+  padding: 0.6rem 1rem;
+  color: var(--bs-secondary-color);
+}
+
+.status-tab[aria-selected="true"] {
+  color: var(--bs-primary);
+}
+
+.status-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--bs-primary);
+}
+
+.app-toast-stack {
+  z-index: 1090;
+  max-width: min(380px, 95vw);
+}
+
+:is(input, select, textarea):is(:user-invalid, .is-invalid) {
+  border-color: var(--bs-danger);
+}

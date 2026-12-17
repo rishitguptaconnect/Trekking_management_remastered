@@ -1,0 +1,9 @@
+Flask
+Flask-SQLAlchemy
+Flask-JWT-Extended
+Flask-CORS
+Flask-Caching
+redis
+celery[redis]
+python-dotenv
+packaging
