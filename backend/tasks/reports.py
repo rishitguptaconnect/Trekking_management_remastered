@@ -109,7 +109,9 @@ def send_monthly_activity_report(
 
     admin = User.query.filter_by(role=ROLE_ADMIN).first()
     admin_email = (
-        admin.email if admin else current_app.config.get("ADMIN_EMAIL", "admin@trekking.com")
+        admin.email
+        if admin
+        else current_app.config.get("ADMIN_EMAIL", "admin@trekking.local")
     )
 
     subject = f"Monthly Activity Report — {period_label}"

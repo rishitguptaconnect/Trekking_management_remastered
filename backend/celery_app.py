@@ -22,8 +22,8 @@ def celery_init_app(app: Flask) -> Celery:
     celery_app = Celery(
         app.import_name,
         task_cls=FlaskTask,
-        broker=app.config["CELERY_BROKER_URL"],
-        backend=app.config["CELERY_RESULT_BACKEND"],
+        broker=app.config["REDIS_BROKER_URL"],
+        backend=app.config["REDIS_RESULT_BACKEND"],
         include=[
             "tasks.reminders",
             "tasks.reports",

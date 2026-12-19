@@ -3,6 +3,7 @@ from pathlib import Path
 
 from celery.result import AsyncResult
 from flask import Blueprint, current_app, g, jsonify, request, send_from_directory
+from sqlalchemy.exc import IntegrityError
 
 from decorators import user_required
 from extensions import db
@@ -165,7 +166,9 @@ def list_treks():
 @user_bp.post("/treks/<int:trek_id>/book")
 @user_required
 def book_trek(trek_id: int):
-    trek = db.session.get(Trek, trek_id)
+    trek = db.session.execute(
+        db.select(Trek).where(Trek.id == trek_id).with_for_update()
+    ).scalar_one_or_none()
     if trek is None:
         return jsonify({"error": "Not Found", "message": "Trek not found."}), 404
 
@@ -213,20 +216,16 @@ def book_trek(trek_id: int):
             400,
         )
 
-    existing_booking = Booking.query.filter_by(
-        user_id=g.current_user.id,
-        trek_id=trek.id,
-        status=BOOKING_STATUS_BOOKED,
-    ).first()
+    existing_booking = db.session.execute(
+        db.select(Booking).where(
+            Booking.user_id == g.current_user.id,
+            Booking.trek_id == trek.id,
+            Booking.status != BOOKING_STATUS_CANCELLED,
+        )
+    ).scalar_one_or_none()
     if existing_booking is not None:
-        return (
-            jsonify(
-                {
-                    "error": "Conflict",
-                    "message": "You already have an active booking for this trek.",
-                }
-            ),
-            409,
+        return json_error(
+            "You already have an active booking for this trek.", status=409
         )
 
     # Decrement capacity and create the booking in a single transaction to keep slot counts consistent.
@@ -238,7 +237,14 @@ def book_trek(trek_id: int):
     )
     trek.available_slots -= 1
     db.session.add(booking)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error(
+            "Booking conflict: no slots remaining or duplicate active booking.",
+            status=409,
+        )
     invalidate_trek_caches()
 
     return (
@@ -299,10 +305,24 @@ def list_user_bookings():
 @user_required
 def cancel_user_booking(booking_id: int):
     # Query strictly scoped to current user so other users' booking IDs return 404.
-    booking = Booking.query.filter_by(
-        id=booking_id, user_id=g.current_user.id
-    ).first()
+    booking_trek_id = db.session.execute(
+        db.select(Booking.trek_id).where(
+            Booking.id == booking_id, Booking.user_id == g.current_user.id
+        )
+    ).scalar_one_or_none()
+    if booking_trek_id is None:
+        return jsonify({"error": "Not Found", "message": "Booking not found."}), 404
+
+    trek = db.session.execute(
+        db.select(Trek).where(Trek.id == booking_trek_id).with_for_update()
+    ).scalar_one_or_none()
+    booking = db.session.execute(
+        db.select(Booking)
+        .where(Booking.id == booking_id, Booking.user_id == g.current_user.id)
+        .with_for_update()
+    ).scalar_one_or_none()
     if booking is None:
+        db.session.rollback()
         return jsonify({"error": "Not Found", "message": "Booking not found."}), 404
 
     if booking.status != BOOKING_STATUS_BOOKED:
@@ -316,7 +336,6 @@ def cancel_user_booking(booking_id: int):
             400,
         )
 
-    trek = booking.trek
     if (
         trek is None
         or trek.status in (TREK_STATUS_ONGOING, TREK_STATUS_COMPLETED)
@@ -339,7 +358,14 @@ def cancel_user_booking(booking_id: int):
     # Cap restored slots at total_slots in case capacity was reduced after booking.
     trek.available_slots = min(trek.total_slots, (trek.available_slots or 0) + 1)
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error(
+            "Could not cancel booking due to a concurrent update conflict.",
+            status=409,
+        )
     invalidate_trek_caches()
     return (
         jsonify(

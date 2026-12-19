@@ -112,6 +112,15 @@ class User(db.Model):
 
 class Trek(db.Model):
     __tablename__ = "trek"
+    __table_args__ = (
+        db.CheckConstraint("total_slots >= 0", name="ck_trek_total_slots_non_negative"),
+        db.CheckConstraint(
+            "available_slots >= 0", name="ck_trek_available_slots_non_negative"
+        ),
+        db.CheckConstraint(
+            "available_slots <= total_slots", name="ck_trek_available_lte_total"
+        ),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(150), nullable=False)
@@ -120,7 +129,9 @@ class Trek(db.Model):
     duration_days = db.Column(db.Integer, nullable=False)
     total_slots = db.Column(db.Integer, nullable=False)
     available_slots = db.Column(db.Integer, nullable=False)
-    assigned_staff_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    assigned_staff_id = db.Column(
+        db.Integer, db.ForeignKey("user.id"), nullable=True, index=True
+    )
     status = db.Column(
         db.String(20), nullable=False, default=TREK_STATUS_PENDING, index=True
     )
@@ -178,6 +189,15 @@ class Trek(db.Model):
 
 class Booking(db.Model):
     __tablename__ = "booking"
+    __table_args__ = (
+        db.Index(
+            "uq_active_user_trek_booking",
+            "user_id",
+            "trek_id",
+            unique=True,
+            postgresql_where=db.text(f"status != '{BOOKING_STATUS_CANCELLED}'"),
+        ),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(

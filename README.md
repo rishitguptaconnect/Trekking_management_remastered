@@ -83,14 +83,14 @@ Start Redis and Mailpit first, then run the 4 application processes in separate 
 
 ---
 
-## Seeded Default Admin Credentials
+## Seeded Admin Account
 
-On startup, `create_app()` runs `db.create_all()` and `seed_admin()` to ensure a single Admin account exists (configurable via `.env`):
+Run `..\venv\Scripts\flask.exe --app app seed-admin` (from `backend/`) after `db upgrade` to idempotently seed the single Admin account from `backend/.env`:
 
-- **Username**: `admin`
-- **Email**: `admin@trekking.com`
-- **Password**: `admin123`
-- **Full Name**: `System Admin`
+- **Username**: configured via `ADMIN_USERNAME`
+- **Email**: configured via `ADMIN_EMAIL`
+- **Password**: configured via `ADMIN_PASSWORD`
+- **Full Name**: configured via `ADMIN_NAME`
 
 ---
 
