@@ -1,6 +1,7 @@
 from datetime import date, datetime
 
 from flask import Blueprint, jsonify, request
+from sqlalchemy.exc import IntegrityError
 
 from decorators import admin_required
 from extensions import cache, db
@@ -249,10 +250,24 @@ def create_trek():
     return jsonify(trek.to_dict(include_staff=True)), 201
 
 
+def _active_bookings_count(trek_id: int) -> int:
+    return (
+        db.session.execute(
+            db.select(db.func.count(Booking.id)).where(
+                Booking.trek_id == trek_id,
+                Booking.status != BOOKING_STATUS_CANCELLED,
+            )
+        ).scalar_one()
+        or 0
+    )
+
+
 @admin_bp.put("/treks/<int:trek_id>")
 @admin_required
 def update_trek(trek_id: int):
-    trek = db.session.get(Trek, trek_id)
+    trek = db.session.execute(
+        db.select(Trek).where(Trek.id == trek_id).with_for_update()
+    ).scalar_one_or_none()
     if trek is None:
         return jsonify({"error": "Not Found", "message": "Trek not found."}), 404
 
@@ -262,7 +277,7 @@ def update_trek(trek_id: int):
     except ValueError as err:
         return jsonify({"error": "Bad Request", "message": str(err)}), 400
 
-    booked_count = trek.booked_count
+    booked_count = _active_bookings_count(trek.id)
     if validated["total_slots"] < booked_count:
         return (
             jsonify(
@@ -282,7 +297,13 @@ def update_trek(trek_id: int):
         if trek.status == TREK_STATUS_COMPLETED
         else validated["total_slots"] - booked_count
     )
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error(
+            "Trek update conflicted with a concurrent booking change.", status=409
+        )
     invalidate_trek_caches()
     return jsonify(trek.to_dict(include_staff=True)), 200
 
@@ -290,11 +311,13 @@ def update_trek(trek_id: int):
 @admin_bp.delete("/treks/<int:trek_id>")
 @admin_required
 def delete_trek(trek_id: int):
-    trek = db.session.get(Trek, trek_id)
+    trek = db.session.execute(
+        db.select(Trek).where(Trek.id == trek_id).with_for_update()
+    ).scalar_one_or_none()
     if trek is None:
         return jsonify({"error": "Not Found", "message": "Trek not found."}), 404
 
-    if trek.booked_count > 0:
+    if _active_bookings_count(trek.id) > 0:
         return (
             jsonify(
                 {
@@ -306,7 +329,13 @@ def delete_trek(trek_id: int):
         )
 
     db.session.delete(trek)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error(
+            "Cannot delete trek due to concurrent booking activity.", status=409
+        )
     invalidate_trek_caches()
     return jsonify({"message": "Trek deleted successfully."}), 200
 
@@ -510,29 +539,80 @@ def list_users():
 @admin_bp.patch("/users/<int:user_id>/blacklist")
 @admin_required
 def toggle_user_blacklist(user_id: int):
-    user = db.session.get(User, user_id)
-    if user is None or user.role != ROLE_USER:
+    user = db.session.execute(
+        db.select(User)
+        .where(User.id == user_id, User.role == ROLE_USER)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if user is None:
         return jsonify({"error": "Not Found", "message": "Trekker not found."}), 404
 
     user.is_blacklisted = not user.is_blacklisted
     cancelled_count = 0
 
     if user.is_blacklisted:
-        now = utcnow()
-        for booking in user.bookings:
-            if booking.status == BOOKING_STATUS_BOOKED:
-                booking.status = BOOKING_STATUS_CANCELLED
-                booking.cancelled_at = now
-                if booking.payment_status == PAYMENT_STATUS_PAID:
-                    booking.payment_status = PAYMENT_STATUS_REFUNDED
-                if booking.trek is not None:
-                    booking.trek.available_slots = min(
-                        booking.trek.total_slots,
-                        (booking.trek.available_slots or 0) + 1,
-                    )
-                cancelled_count += 1
+        trek_ids = (
+            db.session.execute(
+                db.select(Booking.trek_id)
+                .where(
+                    Booking.user_id == user.id,
+                    Booking.status == BOOKING_STATUS_BOOKED,
+                )
+                .distinct()
+                .order_by(Booking.trek_id.asc())
+            )
+            .scalars()
+            .all()
+        )
+        locked_treks = {}
+        if trek_ids:
+            treks = (
+                db.session.execute(
+                    db.select(Trek)
+                    .where(Trek.id.in_(trek_ids))
+                    .order_by(Trek.id.asc())
+                    .with_for_update()
+                )
+                .scalars()
+                .all()
+            )
+            locked_treks = {t.id: t for t in treks}
 
-    db.session.commit()
+        booked_rows = (
+            db.session.execute(
+                db.select(Booking)
+                .where(
+                    Booking.user_id == user.id,
+                    Booking.status == BOOKING_STATUS_BOOKED,
+                )
+                .order_by(Booking.id.asc())
+                .with_for_update()
+            )
+            .scalars()
+            .all()
+        )
+        now = utcnow()
+        for booking in booked_rows:
+            booking.status = BOOKING_STATUS_CANCELLED
+            booking.cancelled_at = now
+            if booking.payment_status == PAYMENT_STATUS_PAID:
+                booking.payment_status = PAYMENT_STATUS_REFUNDED
+            trek = locked_treks.get(booking.trek_id)
+            if trek is not None:
+                trek.available_slots = min(
+                    trek.total_slots,
+                    (trek.available_slots or 0) + 1,
+                )
+            cancelled_count += 1
+
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error(
+            "Blacklist update conflicted with a concurrent booking change.",
+            status=409,
+        )
     invalidate_trek_caches()
     result = _serialize_user(user)
     result["cancelled_bookings"] = cancelled_count

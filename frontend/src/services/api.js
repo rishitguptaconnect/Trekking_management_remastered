@@ -1,5 +1,16 @@
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+function resolveApiBaseUrl(rawUrl) {
+  const cleaned = (rawUrl || "http://localhost:5000").trim().replace(/\/+$/, "");
+  return cleaned.endsWith("/api") ? cleaned : `${cleaned}/api`;
+}
+
+function normalizeEndpoint(endpoint) {
+  const raw = (endpoint || "").trim();
+  if (raw.startsWith("/api/")) return raw.slice(4);
+  if (raw === "/api") return "";
+  return raw.startsWith("/") ? raw : `/${raw}`;
+}
+
+const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 const TOKEN_KEY = "trekking_token";
 const USER_KEY = "trekking_user";
@@ -11,6 +22,7 @@ export function setUnauthorizedHandler(fn) {
 }
 
 async function request(endpoint, options = {}) {
+  const normalizedEndpoint = normalizeEndpoint(endpoint);
   const token = localStorage.getItem(TOKEN_KEY);
   const headers = { ...(options.headers || {}) };
 
@@ -35,7 +47,7 @@ async function request(endpoint, options = {}) {
     config.body = JSON.stringify(config.body);
   }
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
+  const response = await fetch(`${API_BASE_URL}${normalizedEndpoint}`, config);
 
   let data = null;
   const contentType = response.headers.get("content-type") || "";
@@ -46,7 +58,7 @@ async function request(endpoint, options = {}) {
     data = text ? { message: text } : {};
   }
 
-  if (response.status === 401 && endpoint !== "/auth/login") {
+  if (response.status === 401 && normalizedEndpoint !== "/auth/login") {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     if (unauthorizedHandler) {
@@ -75,9 +87,7 @@ async function download(endpoint, fallbackFilename = "export.csv") {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const normalizedEndpoint = endpoint.startsWith("/api/")
-    ? endpoint.slice(4)
-    : endpoint;
+  const normalizedEndpoint = normalizeEndpoint(endpoint);
 
   const response = await fetch(`${API_BASE_URL}${normalizedEndpoint}`, {
     method: "GET",

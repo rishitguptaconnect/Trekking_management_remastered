@@ -21,9 +21,14 @@ def send_email(
         return False
 
     cfg = current_app.config
+    from_email = (
+        cfg.get("SMTP_FROM_EMAIL")
+        or cfg.get("MAIL_DEFAULT_SENDER")
+        or "noreply@trekking.local"
+    )
     msg = MIMEMultipart("mixed")
     msg["Subject"] = subject
-    msg["From"] = cfg.get("MAIL_DEFAULT_SENDER", "noreply@trekking.local")
+    msg["From"] = from_email
     msg["To"] = to_email
 
     alt_part = MIMEMultipart("alternative")
@@ -41,16 +46,18 @@ def send_email(
 
     host = cfg.get("SMTP_HOST", "localhost")
     port = int(cfg.get("SMTP_PORT", 1025))
-    smtp_user = cfg.get("SMTP_USER", "")
-    smtp_password = cfg.get("SMTP_PASSWORD", "")
+    smtp_username = (cfg.get("SMTP_USERNAME") or cfg.get("SMTP_USER") or "").strip()
+    smtp_password = cfg.get("SMTP_PASSWORD") or ""
     use_tls = bool(cfg.get("SMTP_USE_TLS", False))
 
     try:
         with smtplib.SMTP(host, port, timeout=10) as server:
             if use_tls:
+                server.ehlo()
                 server.starttls()
-            if smtp_user and smtp_password:
-                server.login(smtp_user, smtp_password)
+                server.ehlo()
+            if smtp_username and smtp_password:
+                server.login(smtp_username, smtp_password)
             server.sendmail(msg["From"], [to_email], msg.as_string())
         return True
     except Exception as exc:

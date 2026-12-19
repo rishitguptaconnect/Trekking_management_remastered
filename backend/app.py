@@ -9,32 +9,14 @@ import click
 from flask import Flask, jsonify
 
 from celery_app import celery_init_app
-from config import Config
-from extensions import cache, cors, db, jwt
+from config import Config, validate_production_config
+from extensions import cache, cors, db, jwt, migrate
 from models import ROLE_ADMIN, User
 from routes.admin import admin_bp
 from routes.auth import auth_bp
 from routes.public import public_bp
 from routes.staff import staff_bp
 from routes.user import user_bp
-
-
-def seed_admin(app: Flask) -> None:
-    with app.app_context():
-        # Single-admin invariant: never create a second admin account.
-        if User.query.filter_by(role=ROLE_ADMIN).first() is not None:
-            return
-
-        admin = User(
-            username=app.config["ADMIN_USERNAME"],
-            email=app.config["ADMIN_EMAIL"],
-            full_name=app.config["ADMIN_FULL_NAME"],
-            role=ROLE_ADMIN,
-            is_blacklisted=False,
-        )
-        admin.set_password(app.config["ADMIN_PASSWORD"])
-        db.session.add(admin)
-        db.session.commit()
 
 
 def register_error_handlers(app: Flask) -> None:
@@ -120,14 +102,16 @@ def register_jwt_handlers() -> None:
 def create_app(config_class=Config) -> Flask:
     app = Flask(__name__)
     app.config.from_object(config_class)
+    validate_production_config(app.config)
 
     db.init_app(app)
+    migrate.init_app(app, db)
     jwt.init_app(app)
     cors.init_app(
         app,
         resources={
             r"/api/*": {
-                "origins": ["http://localhost:5173", "http://127.0.0.1:5173"],
+                "origins": app.config["CORS_ORIGINS"],
                 "allow_headers": ["Authorization", "Content-Type"],
                 "expose_headers": ["Content-Disposition"],
                 "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
@@ -138,7 +122,7 @@ def create_app(config_class=Config) -> Flask:
         app,
         config={
             "CACHE_TYPE": app.config.get("CACHE_TYPE", "RedisCache"),
-            "CACHE_REDIS_URL": app.config["CACHE_REDIS_URL"],
+            "CACHE_REDIS_URL": app.config["REDIS_CACHE_URL"],
             "CACHE_DEFAULT_TIMEOUT": app.config.get("CACHE_DEFAULT_TIMEOUT", 120),
             "CACHE_KEY_PREFIX": app.config.get("CACHE_KEY_PREFIX", "mad2_trek:"),
         },
@@ -191,9 +175,40 @@ def create_app(config_class=Config) -> Flask:
         )
         click.echo(f"Monthly report executed: {res}")
 
-    with app.app_context():
-        db.create_all()
-        seed_admin(app)
+    @app.cli.command("seed-admin")
+    def cli_seed_admin():
+        username = (app.config.get("ADMIN_USERNAME") or "admin").strip()
+        email = (app.config.get("ADMIN_EMAIL") or "admin@trekking.local").strip().lower()
+        password = app.config.get("ADMIN_PASSWORD") or ""
+        full_name = (app.config.get("ADMIN_NAME") or "System Admin").strip()
+
+        if not password:
+            raise click.ClickException(
+                "ADMIN_PASSWORD is required in backend/.env or environment variables."
+            )
+
+        existing = User.query.filter(
+            db.or_(
+                db.func.lower(User.username) == username.lower(),
+                db.func.lower(User.email) == email.lower(),
+                User.role == ROLE_ADMIN,
+            )
+        ).first()
+        if existing is not None:
+            click.echo("Admin already exists — skipping")
+            return
+
+        admin = User(
+            username=username,
+            email=email,
+            full_name=full_name,
+            role=ROLE_ADMIN,
+            is_blacklisted=False,
+        )
+        admin.set_password(password)
+        db.session.add(admin)
+        db.session.commit()
+        click.echo(f"Seeded admin user '{admin.username}' ({admin.email}).")
 
     return app
 

@@ -1,4 +1,5 @@
 from flask import Blueprint, abort, g, jsonify, request
+from sqlalchemy.exc import IntegrityError
 
 from decorators import staff_required
 from extensions import db
@@ -18,6 +19,7 @@ from models import (
 )
 from models.models import utcnow
 from utils.cache_utils import invalidate_trek_caches
+from utils.responses import json_error
 
 staff_bp = Blueprint("staff", __name__, url_prefix="/api/staff")
 
@@ -31,13 +33,30 @@ STATUS_TRANSITIONS = {
 }
 
 
-def get_owned_trek(trek_id: int) -> Trek:
-    trek = db.session.get(Trek, trek_id)
+def get_owned_trek(trek_id: int, for_update: bool = False) -> Trek:
+    if for_update:
+        trek = db.session.execute(
+            db.select(Trek).where(Trek.id == trek_id).with_for_update()
+        ).scalar_one_or_none()
+    else:
+        trek = db.session.get(Trek, trek_id)
     if trek is None:
         abort(404, description="Trek not found.")
     if trek.assigned_staff_id != g.current_user.id:
         abort(403, description="You are not assigned to manage this trek.")
     return trek
+
+
+def _active_bookings_count(trek_id: int) -> int:
+    return (
+        db.session.execute(
+            db.select(db.func.count(Booking.id)).where(
+                Booking.trek_id == trek_id,
+                Booking.status != BOOKING_STATUS_CANCELLED,
+            )
+        ).scalar_one()
+        or 0
+    )
 
 
 def _build_trek_detail(trek: Trek) -> dict:
@@ -91,7 +110,7 @@ def trek_detail(trek_id: int):
 @staff_bp.patch("/treks/<int:trek_id>/slots")
 @staff_required
 def update_slots(trek_id: int):
-    trek = get_owned_trek(trek_id)
+    trek = get_owned_trek(trek_id, for_update=True)
     if trek.status == TREK_STATUS_COMPLETED:
         return (
             jsonify(
@@ -129,7 +148,7 @@ def update_slots(trek_id: int):
             400,
         )
 
-    max_slots = trek.total_slots - trek.booked_count
+    max_slots = trek.total_slots - _active_bookings_count(trek.id)
     if available_slots < 0 or available_slots > max_slots:
         return (
             jsonify(
@@ -142,7 +161,13 @@ def update_slots(trek_id: int):
         )
 
     trek.available_slots = available_slots
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error(
+            "Slot update conflicted with an active booking change.", status=409
+        )
     invalidate_trek_caches()
     return jsonify(_build_trek_detail(trek)), 200
 
@@ -150,7 +175,7 @@ def update_slots(trek_id: int):
 @staff_bp.patch("/treks/<int:trek_id>/status")
 @staff_required
 def update_status(trek_id: int):
-    trek = get_owned_trek(trek_id)
+    trek = get_owned_trek(trek_id, for_update=True)
     data = request.get_json(silent=True) or {}
     new_status = (data.get("status") or "").strip()
 
@@ -170,11 +195,28 @@ def update_status(trek_id: int):
     if new_status == TREK_STATUS_COMPLETED:
         # Completing a trek finalizes all active bookings and closes remaining capacity atomically.
         trek.available_slots = 0
-        for booking in trek.bookings:
-            if booking.status == BOOKING_STATUS_BOOKED:
-                booking.status = BOOKING_STATUS_COMPLETED
+        active_bookings = (
+            db.session.execute(
+                db.select(Booking)
+                .where(
+                    Booking.trek_id == trek.id,
+                    Booking.status == BOOKING_STATUS_BOOKED,
+                )
+                .with_for_update()
+            )
+            .scalars()
+            .all()
+        )
+        for booking in active_bookings:
+            booking.status = BOOKING_STATUS_COMPLETED
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error(
+            "Status update conflicted with an active booking change.", status=409
+        )
     invalidate_trek_caches()
     return jsonify(_build_trek_detail(trek)), 200
 
@@ -182,10 +224,14 @@ def update_status(trek_id: int):
 @staff_bp.patch("/treks/<int:trek_id>/participants/<int:booking_id>/cancel")
 @staff_required
 def cancel_participant(trek_id: int, booking_id: int):
-    trek = get_owned_trek(trek_id)
-    booking = db.session.get(Booking, booking_id)
+    trek = get_owned_trek(trek_id, for_update=True)
+    booking = db.session.execute(
+        db.select(Booking)
+        .where(Booking.id == booking_id, Booking.trek_id == trek.id)
+        .with_for_update()
+    ).scalar_one_or_none()
 
-    if booking is None or booking.trek_id != trek.id:
+    if booking is None:
         return (
             jsonify(
                 {
@@ -214,6 +260,12 @@ def cancel_participant(trek_id: int, booking_id: int):
     # Cap restored slots at total_slots in case capacity was reduced after booking.
     trek.available_slots = min(trek.total_slots, (trek.available_slots or 0) + 1)
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return json_error(
+            "Participant cancellation conflicted with a concurrent update.", status=409
+        )
     invalidate_trek_caches()
     return jsonify(_build_trek_detail(trek)), 200
