@@ -138,21 +138,21 @@ const domIds = {
 
 function statusBadgeClass(status) {
   const map = {
-    Pending: "bg-warning text-dark",
-    Approved: "bg-info text-dark",
-    Open: "bg-success",
-    Closed: "bg-secondary",
-    Ongoing: "bg-primary",
-    Completed: "bg-dark",
+    Pending: "so-badge-orange",
+    Approved: "so-badge-blue",
+    Open: "so-badge-mint",
+    Closed: "so-badge-slate",
+    Ongoing: "so-badge-blue",
+    Completed: "so-badge-dark",
   };
-  return map[status] || "bg-secondary";
+  return map[status] || "so-badge-slate";
 }
 
 function difficultyBadgeClass(diff) {
-  if (diff === "Easy") return "bg-success";
-  if (diff === "Moderate") return "bg-warning text-dark";
-  if (diff === "Hard") return "bg-danger";
-  return "bg-secondary";
+  if (diff === "Easy") return "so-badge-mint";
+  if (diff === "Moderate") return "so-badge-orange";
+  if (diff === "Hard") return "so-badge-red";
+  return "so-badge-slate";
 }
 
 async function fetchTreks() {
@@ -315,15 +315,17 @@ onMounted(fetchTreks);
 
 <template>
   <div>
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
       <div>
-        <h1 class="h3 mb-0">Trek Management</h1>
-        <p class="text-muted small mb-0">
-          Create, edit, assign Trek Staff, and manage treks
+        <span class="so-eyebrow-sm">Admin Portal</span>
+        <h1 class="so-page-title">Treks &amp; Expeditions</h1>
+        <p class="so-page-sub">
+          Manage active expedition routes, schedules, guide assignments, and slot capacities
         </p>
       </div>
-      <button type="button" class="btn btn-primary" @click="openCreateModal">
-        + Create Trek
+      <button type="button" class="so-btn-primary" @click="openCreateModal">
+        <span class="material-symbols-outlined" style="font-size: 1.1rem">add</span>
+        Create Trek
       </button>
     </div>
 
@@ -335,65 +337,49 @@ onMounted(fetchTreks);
     </div>
 
     <search class="d-block mb-4">
-      <form class="card shadow-sm border-0" @submit.prevent="fetchTreks">
-        <div class="card-body row g-2 align-items-end">
-          <div class="col-md-5">
-            <label for="trek-search" class="form-label small mb-1">
-              Search by Trek ID or Name
-            </label>
+      <form class="so-filter-bar row g-2 align-items-end" @submit.prevent="fetchTreks">
+        <div class="col-md-5">
+          <label for="trek-search" class="so-label">Search by Trek ID or Name</label>
+          <div class="so-input-group-icon">
+            <span class="material-symbols-outlined">search</span>
             <input
               id="trek-search"
               v-model="filters.q"
               type="search"
-              class="form-control"
+              class="so-input"
               placeholder="e.g. 1 or Kedarkantha"
             />
           </div>
-          <div class="col-md-4">
-            <label for="trek-status-filter" class="form-label small mb-1">
-              Filter by Status
-            </label>
-            <select
-              id="trek-status-filter"
-              v-model="filters.status"
-              class="form-select"
-              @change="fetchTreks"
-            >
-              <option value="">All Statuses</option>
-              <option v-for="st in TREK_STATUSES" :key="st" :value="st">
-                {{ st }}
-              </option>
-            </select>
-          </div>
-          <div class="col-md-3 d-flex gap-2">
-            <button
-              type="submit"
-              class="btn btn-dark flex-grow-1"
-              :disabled="loading"
-            >
-              Search
-            </button>
-            <button
-              type="button"
-              class="btn btn-outline-secondary"
-              @click="resetFilters"
-            >
-              Reset
-            </button>
-          </div>
+        </div>
+        <div class="col-md-4">
+          <label for="trek-status-filter" class="so-label">Filter by Status</label>
+          <select
+            id="trek-status-filter"
+            v-model="filters.status"
+            class="so-select"
+            @change="fetchTreks"
+          >
+            <option value="">All Statuses</option>
+            <option v-for="st in TREK_STATUSES" :key="st" :value="st">
+              {{ st }}
+            </option>
+          </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+          <button type="submit" class="so-btn-primary flex-grow-1" :disabled="loading">
+            Search
+          </button>
+          <button type="button" class="so-btn-outline" @click="resetFilters">
+            Reset
+          </button>
         </div>
       </form>
     </search>
 
-    <div class="card shadow-sm border-0">
-      <div
-        tabindex="0"
-        role="region"
-        aria-label="Treks table"
-        class="table-responsive table-region"
-      >
-        <table class="table table-hover align-middle mb-0">
-          <thead class="table-light">
+    <div class="so-card">
+      <div tabindex="0" role="region" aria-label="Treks table" class="so-table-wrap">
+        <table class="so-table">
+          <thead>
             <tr>
               <th scope="col">ID</th>
               <th scope="col">Trek &amp; Location</th>
@@ -401,25 +387,21 @@ onMounted(fetchTreks);
               <th scope="col">Difficulty</th>
               <th scope="col">Slots</th>
               <th scope="col">Status</th>
-              <th scope="col" style="min-width: 210px">Assigned Staff</th>
+              <th scope="col" style="min-width: 215px">Assigned Staff</th>
               <th scope="col" class="text-end">Actions</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="loading">
-              <td colspan="8" class="text-center text-muted py-4">
-                Loading treks...
-              </td>
+              <td colspan="8" class="text-center text-muted py-5">Loading treks...</td>
             </tr>
             <tr v-else-if="!treks.length">
-              <td colspan="8" class="text-center text-muted py-4">
-                No treks match your filters.
-              </td>
+              <td colspan="8" class="text-center text-muted py-5">No treks match your filters.</td>
             </tr>
             <tr v-for="trek in treks" :key="trek.id">
-              <th scope="row">#{{ trek.id }}</th>
+              <th scope="row" class="text-muted fw-semibold">#{{ trek.id }}</th>
               <td>
-                <div class="fw-semibold">{{ trek.name }}</div>
+                <div class="fw-bold" style="color: #012d1d">{{ trek.name }}</div>
                 <div class="text-muted small">{{ trek.location }}</div>
               </td>
               <td class="small">
@@ -427,67 +409,47 @@ onMounted(fetchTreks);
                 <div class="text-muted">{{ trek.duration_days }} day(s)</div>
               </td>
               <td>
-                <span class="badge" :class="difficultyBadgeClass(trek.difficulty)">
+                <span class="so-badge" :class="difficultyBadgeClass(trek.difficulty)">
                   {{ trek.difficulty }}
                 </span>
               </td>
               <td class="small">
-                <div>
-                  <strong>{{ trek.booked_count }}</strong> / {{ trek.total_slots }} booked
-                </div>
+                <div><strong>{{ trek.booked_count }}</strong> / {{ trek.total_slots }} booked</div>
                 <div class="text-muted">{{ trek.available_slots }} available</div>
               </td>
               <td>
-                <span class="badge" :class="statusBadgeClass(trek.status)">
+                <span class="so-badge" :class="statusBadgeClass(trek.status)">
                   {{ trek.status }}
                 </span>
               </td>
               <td>
                 <select
-                  class="form-select form-select-sm"
+                  class="so-select"
+                  style="height: 2.1rem; font-size: 0.8rem"
                   :aria-label="`Assign staff for ${trek.name}`"
                   :value="trek.assigned_staff_id ?? ''"
                   :disabled="trek.status === 'Completed'"
                   @change="handleAssignStaff(trek, $event.target.value)"
                 >
-                  <option value="">-- Unassigned --</option>
+                  <option value="">— Unassigned —</option>
                   <option
-                    v-if="
-                      trek.assigned_staff_id &&
-                      !isStaffInActiveList(trek.assigned_staff_id)
-                    "
+                    v-if="trek.assigned_staff_id && !isStaffInActiveList(trek.assigned_staff_id)"
                     :value="trek.assigned_staff_id"
                     disabled
                   >
-                    {{
-                      trek.assigned_staff?.full_name ||
-                      `Staff #${trek.assigned_staff_id}`
-                    }}
-                    (Blacklisted)
+                    {{ trek.assigned_staff?.full_name || `Staff #${trek.assigned_staff_id}` }} (Blacklisted)
                   </option>
-                  <option
-                    v-for="staff in activeStaff"
-                    :key="staff.id"
-                    :value="staff.id"
-                  >
+                  <option v-for="staff in activeStaff" :key="staff.id" :value="staff.id">
                     {{ staff.full_name }}
                   </option>
                 </select>
               </td>
               <td class="text-end">
-                <div class="btn-group btn-group-sm">
-                  <button
-                    type="button"
-                    class="btn btn-outline-primary"
-                    @click="openEditModal(trek)"
-                  >
+                <div class="d-inline-flex gap-2">
+                  <button type="button" class="so-btn-outline" style="padding: 0.35rem 0.7rem; font-size: 0.76rem" @click="openEditModal(trek)">
                     Edit
                   </button>
-                  <button
-                    type="button"
-                    class="btn btn-outline-danger"
-                    @click="handleDeleteTrek(trek)"
-                  >
+                  <button type="button" class="so-btn-danger" @click="handleDeleteTrek(trek)">
                     Delete
                   </button>
                 </div>
@@ -498,22 +460,24 @@ onMounted(fetchTreks);
       </div>
     </div>
 
-    <dialog
-      ref="trekDialog"
-      aria-labelledby="trek-dialog-title"
-      class="app-dialog border-0 rounded-3 shadow p-0"
-    >
+    <!-- Create / Edit Trek Modal -->
+    <dialog ref="trekDialog" aria-labelledby="trek-dialog-title" class="so-dialog">
       <form novalidate @submit.prevent="saveTrek">
-        <div class="p-3 border-bottom d-flex justify-content-between align-items-center bg-light">
-          <h1 id="trek-dialog-title" class="h5 mb-0">
-            {{ editingTrekId ? `Edit Trek #${editingTrekId}` : "Create New Trek" }}
-          </h1>
-          <button
-            type="button"
-            class="btn-close"
-            aria-label="Close dialog"
-            @click="closeModal"
-          ></button>
+        <div class="so-dialog-head">
+          <div class="d-flex align-items-center gap-3">
+            <span class="so-kpi-icon so-kpi-icon-mint">
+              <span class="material-symbols-outlined">edit_calendar</span>
+            </span>
+            <div>
+              <h1 id="trek-dialog-title" class="so-card-title" style="font-size: 1.05rem">
+                {{ editingTrekId ? `Edit Trek #${editingTrekId}` : "Create / Edit Trek" }}
+              </h1>
+              <div class="text-muted small">
+                Configure expedition parameters, capacity, and guide instructions
+              </div>
+            </div>
+          </div>
+          <button type="button" class="btn-close" aria-label="Close dialog" @click="closeModal"></button>
         </div>
 
         <div class="p-4">
@@ -523,14 +487,14 @@ onMounted(fetchTreks);
 
           <div class="row g-3">
             <div class="col-md-6">
-              <label for="trek-name" class="form-label">
+              <label for="trek-name" class="so-label">
                 Trek Name <span class="text-danger" aria-hidden="true">*</span>
               </label>
               <input
                 id="trek-name"
                 v-model="form.name"
                 type="text"
-                class="form-control"
+                class="so-input"
                 :class="{ 'is-invalid': fieldErrors.name }"
                 :aria-invalid="fieldErrors.name ? 'true' : 'false'"
                 :aria-describedby="fieldErrors.name ? 'trek-name-error' : undefined"
@@ -539,24 +503,20 @@ onMounted(fetchTreks);
                 @blur="validateField('name')"
                 @input="fieldErrors.name = ''"
               />
-              <div
-                v-if="fieldErrors.name"
-                id="trek-name-error"
-                class="invalid-feedback d-block"
-              >
+              <div v-if="fieldErrors.name" id="trek-name-error" class="so-field-error">
                 {{ fieldErrors.name }}
               </div>
             </div>
 
             <div class="col-md-6">
-              <label for="trek-location" class="form-label">
+              <label for="trek-location" class="so-label">
                 Location <span class="text-danger" aria-hidden="true">*</span>
               </label>
               <input
                 id="trek-location"
                 v-model="form.location"
                 type="text"
-                class="form-control"
+                class="so-input"
                 :class="{ 'is-invalid': fieldErrors.location }"
                 :aria-invalid="fieldErrors.location ? 'true' : 'false'"
                 :aria-describedby="fieldErrors.location ? 'trek-loc-error' : undefined"
@@ -564,25 +524,20 @@ onMounted(fetchTreks);
                 @blur="validateField('location')"
                 @input="fieldErrors.location = ''"
               />
-              <div
-                v-if="fieldErrors.location"
-                id="trek-loc-error"
-                class="invalid-feedback d-block"
-              >
+              <div v-if="fieldErrors.location" id="trek-loc-error" class="so-field-error">
                 {{ fieldErrors.location }}
               </div>
             </div>
 
             <div class="col-md-4">
-              <label for="trek-difficulty" class="form-label">
+              <label for="trek-difficulty" class="so-label">
                 Difficulty <span class="text-danger" aria-hidden="true">*</span>
               </label>
               <select
                 id="trek-difficulty"
                 v-model="form.difficulty"
-                class="form-select"
+                class="so-select"
                 :class="{ 'is-invalid': fieldErrors.difficulty }"
-                :aria-invalid="fieldErrors.difficulty ? 'true' : 'false'"
                 required
                 @blur="validateField('difficulty')"
                 @change="fieldErrors.difficulty = ''"
@@ -591,16 +546,13 @@ onMounted(fetchTreks);
                   {{ diff }}
                 </option>
               </select>
-              <div
-                v-if="fieldErrors.difficulty"
-                class="invalid-feedback d-block"
-              >
+              <div v-if="fieldErrors.difficulty" class="so-field-error">
                 {{ fieldErrors.difficulty }}
               </div>
             </div>
 
             <div class="col-md-4">
-              <label for="trek-duration" class="form-label">
+              <label for="trek-duration" class="so-label">
                 Duration (Days) <span class="text-danger" aria-hidden="true">*</span>
               </label>
               <input
@@ -608,27 +560,21 @@ onMounted(fetchTreks);
                 v-model.number="form.duration_days"
                 type="number"
                 min="1"
-                class="form-control"
+                class="so-input"
                 :class="{ 'is-invalid': fieldErrors.duration_days }"
                 :aria-invalid="fieldErrors.duration_days ? 'true' : 'false'"
-                :aria-describedby="
-                  fieldErrors.duration_days ? 'trek-dur-error' : undefined
-                "
+                :aria-describedby="fieldErrors.duration_days ? 'trek-dur-error' : undefined"
                 required
                 @blur="validateField('duration_days')"
                 @input="fieldErrors.duration_days = ''"
               />
-              <div
-                v-if="fieldErrors.duration_days"
-                id="trek-dur-error"
-                class="invalid-feedback d-block"
-              >
+              <div v-if="fieldErrors.duration_days" id="trek-dur-error" class="so-field-error">
                 {{ fieldErrors.duration_days }}
               </div>
             </div>
 
             <div class="col-md-4">
-              <label for="trek-slots" class="form-label">
+              <label for="trek-slots" class="so-label">
                 Total Slots <span class="text-danger" aria-hidden="true">*</span>
               </label>
               <input
@@ -636,54 +582,42 @@ onMounted(fetchTreks);
                 v-model.number="form.total_slots"
                 type="number"
                 :min="Math.max(1, editingBookedCount)"
-                class="form-control"
+                class="so-input"
                 :class="{ 'is-invalid': fieldErrors.total_slots }"
                 :aria-invalid="fieldErrors.total_slots ? 'true' : 'false'"
-                :aria-describedby="
-                  fieldErrors.total_slots ? 'trek-slots-error' : undefined
-                "
+                :aria-describedby="fieldErrors.total_slots ? 'trek-slots-error' : undefined"
                 required
                 @blur="validateField('total_slots')"
                 @input="fieldErrors.total_slots = ''"
               />
-              <div
-                v-if="fieldErrors.total_slots"
-                id="trek-slots-error"
-                class="invalid-feedback d-block"
-              >
+              <div v-if="fieldErrors.total_slots" id="trek-slots-error" class="so-field-error">
                 {{ fieldErrors.total_slots }}
               </div>
             </div>
 
             <div class="col-md-6">
-              <label for="trek-start" class="form-label">
+              <label for="trek-start" class="so-label">
                 Start Date <span class="text-danger" aria-hidden="true">*</span>
               </label>
               <input
                 id="trek-start"
                 v-model="form.start_date"
                 type="date"
-                class="form-control"
+                class="so-input"
                 :class="{ 'is-invalid': fieldErrors.start_date }"
                 :aria-invalid="fieldErrors.start_date ? 'true' : 'false'"
-                :aria-describedby="
-                  fieldErrors.start_date ? 'trek-start-error' : undefined
-                "
+                :aria-describedby="fieldErrors.start_date ? 'trek-start-error' : undefined"
                 required
                 @blur="validateField('start_date')"
                 @input="fieldErrors.start_date = ''"
               />
-              <div
-                v-if="fieldErrors.start_date"
-                id="trek-start-error"
-                class="invalid-feedback d-block"
-              >
+              <div v-if="fieldErrors.start_date" id="trek-start-error" class="so-field-error">
                 {{ fieldErrors.start_date }}
               </div>
             </div>
 
             <div class="col-md-6">
-              <label for="trek-end" class="form-label">
+              <label for="trek-end" class="so-label">
                 End Date <span class="text-danger" aria-hidden="true">*</span>
               </label>
               <input
@@ -691,76 +625,59 @@ onMounted(fetchTreks);
                 v-model="form.end_date"
                 type="date"
                 :min="form.start_date || undefined"
-                class="form-control"
+                class="so-input"
                 :class="{ 'is-invalid': fieldErrors.end_date }"
                 :aria-invalid="fieldErrors.end_date ? 'true' : 'false'"
-                :aria-describedby="
-                  fieldErrors.end_date ? 'trek-end-error' : undefined
-                "
+                :aria-describedby="fieldErrors.end_date ? 'trek-end-error' : undefined"
                 required
                 @blur="validateField('end_date')"
                 @input="fieldErrors.end_date = ''"
               />
-              <div
-                v-if="fieldErrors.end_date"
-                id="trek-end-error"
-                class="invalid-feedback d-block"
-              >
+              <div v-if="fieldErrors.end_date" id="trek-end-error" class="so-field-error">
                 {{ fieldErrors.end_date }}
               </div>
             </div>
 
             <div class="col-12">
-              <label for="trek-desc" class="form-label">
+              <label for="trek-desc" class="so-label">
                 Description <span class="text-danger" aria-hidden="true">*</span>
               </label>
               <textarea
                 id="trek-desc"
                 v-model="form.description"
                 rows="3"
-                class="form-control"
+                class="so-textarea"
                 :class="{ 'is-invalid': fieldErrors.description }"
                 :aria-invalid="fieldErrors.description ? 'true' : 'false'"
-                :aria-describedby="
-                  fieldErrors.description ? 'trek-desc-error' : undefined
-                "
+                :aria-describedby="fieldErrors.description ? 'trek-desc-error' : undefined"
                 required
                 @blur="validateField('description')"
                 @input="fieldErrors.description = ''"
               ></textarea>
-              <div
-                v-if="fieldErrors.description"
-                id="trek-desc-error"
-                class="invalid-feedback d-block"
-              >
+              <div v-if="fieldErrors.description" id="trek-desc-error" class="so-field-error">
                 {{ fieldErrors.description }}
               </div>
             </div>
 
             <div class="col-12">
-              <label for="trek-instructions" class="form-label">
-                Trekker Instructions <span class="text-muted small">(optional)</span>
+              <label for="trek-instructions" class="so-label">
+                Trekker Instructions <span class="text-muted fw-normal">(optional)</span>
               </label>
               <textarea
                 id="trek-instructions"
                 v-model="form.instructions"
                 rows="2"
-                class="form-control"
+                class="so-textarea"
               ></textarea>
             </div>
           </div>
         </div>
 
-        <div class="p-3 border-top bg-light d-flex justify-content-end gap-2">
-          <button
-            type="button"
-            class="btn btn-outline-secondary"
-            @click="closeModal"
-          >
-            Cancel
-          </button>
-          <button type="submit" class="btn btn-primary" :disabled="saving">
-            {{ saving ? "Saving..." : editingTrekId ? "Save Changes" : "Create Trek" }}
+        <div class="so-dialog-foot">
+          <button type="button" class="so-btn-outline" @click="closeModal">Cancel</button>
+          <button type="submit" class="so-btn-primary" :disabled="saving">
+            <span class="material-symbols-outlined" style="font-size: 1rem">check</span>
+            {{ saving ? "Saving..." : editingTrekId ? "Save Changes" : "Save Trek" }}
           </button>
         </div>
       </form>

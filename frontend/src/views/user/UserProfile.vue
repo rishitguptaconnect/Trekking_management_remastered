@@ -167,44 +167,66 @@ onMounted(fetchProfile);
 </script>
 
 <template>
-  <div class="row justify-content-center">
-    <div class="col-lg-7">
-      <div class="mb-4">
-        <h1 class="h3 mb-0">My Profile</h1>
-        <p class="text-muted small mb-0">
-          Update your contact details or change your account password
+  <div>
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+      <div>
+        <span class="so-eyebrow-sm">Account &amp; Security</span>
+        <h1 class="so-page-title">Profile &amp; Account Security</h1>
+        <p class="so-page-sub">
+          Update your contact details or rotate your account password
         </p>
       </div>
+      <button
+        type="submit"
+        form="profile-form"
+        class="so-btn-primary"
+        :disabled="saving || loading"
+      >
+        <span class="material-symbols-outlined" style="font-size: 1.05rem">save</span>
+        {{ saving ? "Saving..." : "Save Changes" }}
+      </button>
+    </div>
 
-      <div v-if="successMessage" class="alert alert-success py-2" role="status">
-        {{ successMessage }}
-      </div>
-      <div v-if="errorMessage" class="alert alert-danger py-2" role="alert">
-        {{ errorMessage }}
-      </div>
+    <div v-if="successMessage" class="alert alert-success py-2" role="status">
+      {{ successMessage }}
+    </div>
+    <div v-if="errorMessage" class="alert alert-danger py-2" role="alert">
+      {{ errorMessage }}
+    </div>
 
-      <div class="card shadow-sm border-0">
-        <div class="card-body p-4">
-          <div v-if="loading" class="text-center text-muted py-4">
-            Loading profile...
+    <div v-if="loading" class="so-card p-5 text-center text-muted">
+      Loading profile...
+    </div>
+
+    <form v-else id="profile-form" novalidate class="row g-4" @submit.prevent="handleSave">
+      <!-- Left: Personal Information -->
+      <div class="col-lg-7">
+        <div class="so-card h-100">
+          <div class="so-card-header">
+            <h2 class="so-card-title d-inline-flex align-items-center gap-2">
+              <span class="material-symbols-outlined" style="color: #1b4332; font-size: 1.15rem">person</span>
+              Trekker Identity
+            </h2>
+            <span class="so-badge so-badge-mint">Manifest Synced</span>
           </div>
 
-          <form v-else novalidate @submit.prevent="handleSave">
-            <div class="mb-3">
-              <label for="profile-username" class="form-label">Username</label>
+          <div class="p-4 row g-3">
+            <div class="col-12">
+              <label for="profile-username" class="so-label">Username</label>
               <input
                 id="profile-username"
                 :value="username"
                 type="text"
-                class="form-control bg-light"
+                class="so-input"
                 readonly
                 disabled
               />
-              <div class="form-text">Your username is permanent.</div>
+              <div class="form-text small">Your username is permanent and unique.</div>
             </div>
 
-            <div class="mb-3">
-              <label for="profile-fullname" class="form-label">
+            <div class="col-12">
+              <label for="profile-fullname" class="so-label">
                 Full Name <span class="text-danger" aria-hidden="true">*</span>
               </label>
               <input
@@ -212,28 +234,22 @@ onMounted(fetchProfile);
                 v-model="form.full_name"
                 name="full_name"
                 type="text"
-                class="form-control"
+                class="so-input"
                 :class="{ 'is-invalid': fieldErrors.full_name }"
                 :aria-invalid="fieldErrors.full_name ? 'true' : 'false'"
-                :aria-describedby="
-                  fieldErrors.full_name ? 'profile-fullname-error' : undefined
-                "
+                :aria-describedby="fieldErrors.full_name ? 'profile-fullname-error' : undefined"
                 autocomplete="name"
                 required
                 @blur="validateField('full_name')"
                 @input="fieldErrors.full_name = ''"
               />
-              <div
-                v-if="fieldErrors.full_name"
-                id="profile-fullname-error"
-                class="invalid-feedback d-block"
-              >
+              <div v-if="fieldErrors.full_name" id="profile-fullname-error" class="so-field-error">
                 {{ fieldErrors.full_name }}
               </div>
             </div>
 
-            <div class="mb-3">
-              <label for="profile-email" class="form-label">
+            <div class="col-md-6">
+              <label for="profile-email" class="so-label">
                 Email Address <span class="text-danger" aria-hidden="true">*</span>
               </label>
               <input
@@ -242,68 +258,67 @@ onMounted(fetchProfile);
                 name="email"
                 type="email"
                 inputmode="email"
-                class="form-control"
+                class="so-input"
                 :class="{ 'is-invalid': fieldErrors.email }"
                 :aria-invalid="fieldErrors.email ? 'true' : 'false'"
-                :aria-describedby="
-                  fieldErrors.email ? 'profile-email-error' : undefined
-                "
+                :aria-describedby="fieldErrors.email ? 'profile-email-error' : undefined"
                 autocomplete="email"
                 spellcheck="false"
                 required
                 @blur="validateField('email')"
                 @input="fieldErrors.email = ''"
               />
-              <div
-                v-if="fieldErrors.email"
-                id="profile-email-error"
-                class="invalid-feedback d-block"
-              >
+              <div v-if="fieldErrors.email" id="profile-email-error" class="so-field-error">
                 {{ fieldErrors.email }}
               </div>
             </div>
 
-            <div class="mb-3">
-              <label for="profile-contact" class="form-label">
-                Contact Number <span class="text-muted small">(optional)</span>
+            <div class="col-md-6">
+              <label for="profile-contact" class="so-label">
+                Contact Number <span class="text-muted fw-normal">(optional)</span>
               </label>
               <input
                 id="profile-contact"
                 v-model="form.contact"
                 name="contact"
                 type="tel"
-                class="form-control"
+                class="so-input"
                 :class="{ 'is-invalid': fieldErrors.contact }"
                 :aria-invalid="fieldErrors.contact ? 'true' : 'false'"
-                :aria-describedby="
-                  fieldErrors.contact ? 'profile-contact-error' : undefined
-                "
+                :aria-describedby="fieldErrors.contact ? 'profile-contact-error' : undefined"
                 autocomplete="tel"
                 @blur="validateField('contact')"
                 @input="fieldErrors.contact = ''"
               />
-              <div
-                v-if="fieldErrors.contact"
-                id="profile-contact-error"
-                class="invalid-feedback d-block"
-              >
+              <div v-if="fieldErrors.contact" id="profile-contact-error" class="so-field-error">
                 {{ fieldErrors.contact }}
               </div>
             </div>
+          </div>
+        </div>
+      </div>
 
-            <hr class="my-4" />
+      <!-- Right: Account Security & Password -->
+      <div class="col-lg-5">
+        <div class="so-card h-100 d-flex flex-column justify-content-between">
+          <div>
+            <div class="so-card-header">
+              <h2 class="so-card-title d-inline-flex align-items-center gap-2">
+                <span class="material-symbols-outlined" style="color: #a33e00; font-size: 1.15rem">lock</span>
+                Account Security
+              </h2>
+              <span class="so-badge so-badge-blue">Active Trekker</span>
+            </div>
 
-            <fieldset>
-              <legend class="h6 mb-3">
-                Change Password
-                <span class="text-muted small fw-normal">
-                  (leave blank to keep current password)
-                </span>
-              </legend>
+            <fieldset class="p-4">
+              <legend class="visually-hidden">Change Password</legend>
+              <p class="small text-muted mb-3">
+                Leave password fields blank to keep your current password.
+              </p>
 
               <div class="mb-3">
-                <label for="profile-new-password" class="form-label">
-                  New Password <span class="text-muted small">(min. 6 characters)</span>
+                <label for="profile-new-password" class="so-label">
+                  New Password <span class="text-muted fw-normal">(min. 6 chars)</span>
                 </label>
                 <div class="input-group">
                   <input
@@ -311,12 +326,11 @@ onMounted(fetchProfile);
                     v-model="form.new_password"
                     name="new_password"
                     :type="showPassword ? 'text' : 'password'"
-                    class="form-control"
+                    class="so-input"
+                    style="border-top-right-radius: 0; border-bottom-right-radius: 0; flex: 1; width: auto"
                     :class="{ 'is-invalid': fieldErrors.new_password }"
                     :aria-invalid="fieldErrors.new_password ? 'true' : 'false'"
-                    :aria-describedby="
-                      fieldErrors.new_password ? 'profile-newpw-error' : undefined
-                    "
+                    :aria-describedby="fieldErrors.new_password ? 'profile-newpw-error' : undefined"
                     autocomplete="new-password"
                     minlength="6"
                     @blur="validateField('new_password')"
@@ -324,7 +338,8 @@ onMounted(fetchProfile);
                   />
                   <button
                     type="button"
-                    class="btn btn-outline-secondary"
+                    class="so-btn-outline"
+                    style="border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0"
                     :aria-pressed="showPassword"
                     :aria-label="showPassword ? 'Hide passwords' : 'Show passwords'"
                     @click="showPassword = !showPassword"
@@ -332,17 +347,13 @@ onMounted(fetchProfile);
                     {{ showPassword ? "Hide" : "Show" }}
                   </button>
                 </div>
-                <div
-                  v-if="fieldErrors.new_password"
-                  id="profile-newpw-error"
-                  class="invalid-feedback d-block"
-                >
+                <div v-if="fieldErrors.new_password" id="profile-newpw-error" class="so-field-error">
                   {{ fieldErrors.new_password }}
                 </div>
               </div>
 
-              <div class="mb-3">
-                <label for="profile-confirm-password" class="form-label">
+              <div>
+                <label for="profile-confirm-password" class="so-label">
                   Confirm New Password
                 </label>
                 <input
@@ -350,35 +361,33 @@ onMounted(fetchProfile);
                   v-model="form.confirm_password"
                   name="confirm_password"
                   :type="showPassword ? 'text' : 'password'"
-                  class="form-control"
+                  class="so-input"
                   :class="{ 'is-invalid': fieldErrors.confirm_password }"
                   :aria-invalid="fieldErrors.confirm_password ? 'true' : 'false'"
-                  :aria-describedby="
-                    fieldErrors.confirm_password ? 'profile-confpw-error' : undefined
-                  "
+                  :aria-describedby="fieldErrors.confirm_password ? 'profile-confpw-error' : undefined"
                   autocomplete="new-password"
                   minlength="6"
                   @blur="validateField('confirm_password')"
                   @input="fieldErrors.confirm_password = ''"
                 />
-                <div
-                  v-if="fieldErrors.confirm_password"
-                  id="profile-confpw-error"
-                  class="invalid-feedback d-block"
-                >
+                <div v-if="fieldErrors.confirm_password" id="profile-confpw-error" class="so-field-error">
                   {{ fieldErrors.confirm_password }}
                 </div>
               </div>
             </fieldset>
+          </div>
 
-            <div class="d-flex justify-content-end">
-              <button type="submit" class="btn btn-primary" :disabled="saving">
-                {{ saving ? "Saving..." : "Save Profile Changes" }}
-              </button>
-            </div>
-          </form>
+          <div
+            class="px-4 py-3 d-flex justify-content-between align-items-center"
+            style="background: #eff4ff; border-top: 1px solid #dce9ff"
+          >
+            <span class="small text-muted">JWT Role Verified</span>
+            <button type="submit" class="so-btn-primary" :disabled="saving">
+              {{ saving ? "Saving..." : "Save Profile Changes" }}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </form>
   </div>
 </template>

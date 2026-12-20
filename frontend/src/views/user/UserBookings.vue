@@ -46,28 +46,28 @@ function localTodayIso() {
 
 function trekBadgeClass(status) {
   const map = {
-    Pending: "bg-warning text-dark",
-    Approved: "bg-info text-dark",
-    Open: "bg-success",
-    Closed: "bg-secondary",
-    Ongoing: "bg-primary",
-    Completed: "bg-dark",
+    Pending: "so-badge-orange",
+    Approved: "so-badge-blue",
+    Open: "so-badge-mint",
+    Closed: "so-badge-slate",
+    Ongoing: "so-badge-blue",
+    Completed: "so-badge-dark",
   };
-  return map[status] || "bg-secondary";
+  return map[status] || "so-badge-slate";
 }
 
 function bookingBadgeClass(status) {
-  if (status === "Booked") return "bg-success";
-  if (status === "Cancelled") return "bg-danger";
-  if (status === "Completed") return "bg-dark";
-  return "bg-secondary";
+  if (status === "Booked") return "so-badge-mint";
+  if (status === "Cancelled") return "so-badge-red";
+  if (status === "Completed") return "so-badge-dark";
+  return "so-badge-slate";
 }
 
 function difficultyBadgeClass(diff) {
-  if (diff === "Easy") return "bg-success-subtle text-success-emphasis border";
-  if (diff === "Moderate") return "bg-warning-subtle text-warning-emphasis border";
-  if (diff === "Hard") return "bg-danger-subtle text-danger-emphasis border";
-  return "bg-secondary-subtle text-secondary-emphasis border";
+  if (diff === "Easy") return "so-badge-mint";
+  if (diff === "Moderate") return "so-badge-orange";
+  if (diff === "Hard") return "so-badge-red";
+  return "so-badge-slate";
 }
 
 function formatDateTime(iso) {
@@ -219,43 +219,41 @@ onUnmounted(stopPolling);
 
 <template>
   <div>
-    <p v-if="liveAnnouncement" class="visually-hidden">
-      Export status notification
-    </p>
-    <div class="visually-hidden" aria-live="polite">
-      {{ liveAnnouncement }}
-    </div>
+    <p v-if="liveAnnouncement" class="visually-hidden">Export status notification</p>
+    <div class="visually-hidden" aria-live="polite">{{ liveAnnouncement }}</div>
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
       <div>
-        <h1 class="h3 mb-0">My Booking History</h1>
-        <p class="text-muted small mb-0">
-          Track trek statuses across all your reservations and manage cancellations
+        <span class="so-eyebrow-sm">Trekker Portal</span>
+        <h1 class="so-page-title">My Bookings &amp; Permits</h1>
+        <p class="so-page-sub">
+          Track trek lifecycles, export booking history via Celery CSV, and manage cancellations
         </p>
       </div>
 
       <div class="d-flex flex-wrap align-items-center gap-2">
         <button
           type="button"
-          class="btn btn-success btn-sm"
+          class="so-btn-outline"
           :disabled="exporting"
           @click="handleExportCsv"
         >
           <span
             v-if="exporting"
-            class="spinner-border spinner-border-sm me-1"
+            class="spinner-border spinner-border-sm"
             aria-hidden="true"
           ></span>
+          <span v-else class="material-symbols-outlined" style="font-size: 1.05rem">download</span>
           {{ exporting ? "Exporting CSV..." : "Export History (CSV)" }}
         </button>
-        <button
-          type="button"
-          class="btn btn-outline-secondary btn-sm"
-          :disabled="loading"
-          @click="fetchBookings"
-        >
+        <button type="button" class="so-btn-outline" :disabled="loading" @click="fetchBookings">
           {{ loading ? "Refreshing..." : "Refresh" }}
         </button>
+        <RouterLink to="/user/treks" class="so-btn-primary">
+          <span class="material-symbols-outlined" style="font-size: 1.05rem">add</span>
+          Book New Expedition
+        </RouterLink>
       </div>
     </div>
 
@@ -272,7 +270,7 @@ onUnmounted(stopPolling);
       <div class="d-flex align-items-center gap-2">
         <button
           type="button"
-          class="btn btn-sm btn-outline-dark"
+          class="so-btn-outline"
           @click="triggerCsvDownload(exportBanner.downloadUrl, exportBanner.filename)"
         >
           Download Again
@@ -293,38 +291,37 @@ onUnmounted(stopPolling);
       {{ errorMessage }}
     </div>
 
-    <div
-      role="tablist"
-      aria-label="Filter bookings by status"
-      class="status-tablist mb-3"
-    >
-      <button
-        v-for="(tab, idx) in TABS"
-        :id="tabId(tab.value)"
-        :key="tab.label"
-        ref="tabButtons"
-        type="button"
-        role="tab"
-        class="status-tab"
-        :aria-selected="selectedStatus === tab.value"
-        :tabindex="selectedStatus === tab.value ? 0 : -1"
-        @click="selectTab(tab.value, idx)"
-        @keydown="handleTabKeydown($event, idx)"
+    <!-- Accessible Status Tabs -->
+    <div class="mb-3">
+      <div
+        role="tablist"
+        aria-label="Filter bookings by status"
+        class="so-tab-bar"
       >
-        {{ tab.label }}
-      </button>
+        <button
+          v-for="(tab, idx) in TABS"
+          :id="tabId(tab.value)"
+          :key="tab.label"
+          ref="tabButtons"
+          type="button"
+          role="tab"
+          class="so-tab-pill"
+          :class="{ 'is-active': selectedStatus === tab.value }"
+          :aria-selected="selectedStatus === tab.value"
+          :tabindex="selectedStatus === tab.value ? 0 : -1"
+          @click="selectTab(tab.value, idx)"
+          @keydown="handleTabKeydown($event, idx)"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
     </div>
 
     <div role="tabpanel" :aria-labelledby="activeTabId">
-      <div class="card shadow-sm border-0">
-        <div
-          tabindex="0"
-          role="region"
-          aria-label="Trekker booking history"
-          class="table-responsive table-region"
-        >
-          <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
+      <div class="so-card">
+        <div tabindex="0" role="region" aria-label="Trekker booking history" class="so-table-wrap">
+          <table class="so-table">
+            <thead>
               <tr>
                 <th scope="col">ID</th>
                 <th scope="col">Trek &amp; Location</th>
@@ -337,19 +334,17 @@ onUnmounted(stopPolling);
             </thead>
             <tbody>
               <tr v-if="loading">
-                <td colspan="7" class="text-center text-muted py-4">
-                  Loading booking records...
-                </td>
+                <td colspan="7" class="text-center text-muted py-5">Loading booking records...</td>
               </tr>
               <tr v-else-if="!bookings.length">
-                <td colspan="7" class="text-center text-muted py-4">
+                <td colspan="7" class="text-center text-muted py-5">
                   No bookings found for this filter.
                 </td>
               </tr>
               <tr v-for="booking in bookings" :key="booking.id">
-                <th scope="row">#{{ booking.id }}</th>
+                <th scope="row" class="text-muted fw-semibold">#{{ booking.id }}</th>
                 <td>
-                  <div class="fw-semibold">
+                  <div class="fw-bold" style="color: #012d1d">
                     {{ booking.trek_name || booking.trek?.name || `Trek #${booking.trek_id}` }}
                   </div>
                   <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
@@ -358,7 +353,7 @@ onUnmounted(stopPolling);
                     </span>
                     <span
                       v-if="booking.difficulty || booking.trek?.difficulty"
-                      class="badge"
+                      class="so-badge"
                       :class="difficultyBadgeClass(booking.difficulty || booking.trek?.difficulty)"
                     >
                       {{ booking.difficulty || booking.trek?.difficulty }}
@@ -371,19 +366,17 @@ onUnmounted(stopPolling);
                 </td>
                 <td>
                   <span
-                    class="badge"
+                    class="so-badge"
                     :class="trekBadgeClass(booking.trek_status || booking.trek?.status)"
                   >
                     {{ booking.trek_status || booking.trek?.status || "—" }}
                   </span>
                 </td>
                 <td>
-                  <span class="badge" :class="bookingBadgeClass(booking.status)">
+                  <span class="so-badge" :class="bookingBadgeClass(booking.status)">
                     {{ booking.status }}
                   </span>
-                  <div class="text-muted small mt-1">
-                    Payment: {{ booking.payment_status }}
-                  </div>
+                  <div class="text-muted small mt-1">Payment: {{ booking.payment_status }}</div>
                 </td>
                 <td class="small">
                   <div>Booked: {{ formatDateTime(booking.booking_date) }}</div>
@@ -395,7 +388,7 @@ onUnmounted(stopPolling);
                   <button
                     v-if="canCancel(booking)"
                     type="button"
-                    class="btn btn-outline-danger btn-sm"
+                    class="so-btn-danger"
                     :disabled="cancellingId === booking.id"
                     @click="handleCancel(booking)"
                   >

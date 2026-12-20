@@ -1,20 +1,14 @@
 <script setup>
 import { Collapse } from "bootstrap";
-import { onMounted, onUnmounted, ref } from "vue";
+import { onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import { usePwaInstall } from "../composables/usePwaInstall";
 import auth from "../store/auth";
 import toast from "../store/toast";
 
 const router = useRouter();
 const navCollapseRef = ref(null);
-
-const canInstall = ref(false);
-const installing = ref(false);
-const supportsNativeInstall =
-  typeof window !== "undefined" &&
-  typeof window.Navigator !== "undefined" &&
-  typeof window.Navigator.prototype.install === "function";
-let deferredInstallPrompt = null;
+const { canInstall, installing, handleInstallClick } = usePwaInstall();
 
 function closeMobileMenu() {
   const el = navCollapseRef.value;
@@ -27,49 +21,6 @@ const removeAfterEach = router.afterEach(() => {
   closeMobileMenu();
 });
 
-function onBeforeInstallPrompt(event) {
-  event.preventDefault();
-  deferredInstallPrompt = event;
-  if (!supportsNativeInstall) {
-    canInstall.value = true;
-  }
-}
-
-function onAppInstalled() {
-  deferredInstallPrompt = null;
-  canInstall.value = false;
-  toast.success("Trekking Management installed successfully.");
-}
-
-async function handleInstallClick() {
-  if (installing.value) return;
-  installing.value = true;
-  try {
-    if (supportsNativeInstall) {
-      await navigator.install();
-      canInstall.value = false;
-      toast.success("App installed or opened.");
-    } else if (deferredInstallPrompt) {
-      const promptEvent = deferredInstallPrompt;
-      deferredInstallPrompt = null;
-      await promptEvent.prompt();
-      const { outcome } = await promptEvent.userChoice;
-      if (outcome === "accepted") {
-        toast.success("App installation accepted.");
-      }
-      if (!deferredInstallPrompt) {
-        canInstall.value = false;
-      }
-    }
-  } catch (err) {
-    if (err?.name !== "AbortError") {
-      toast.error("Unable to start app installation.");
-    }
-  } finally {
-    installing.value = false;
-  }
-}
-
 async function handleLogout() {
   await auth.logout();
   closeMobileMenu();
@@ -77,30 +28,36 @@ async function handleLogout() {
   router.push("/login");
 }
 
-onMounted(() => {
-  if (supportsNativeInstall) {
-    canInstall.value = true;
-  }
-  window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
-  window.addEventListener("appinstalled", onAppInstalled);
-});
-
 onUnmounted(() => {
   removeAfterEach();
-  window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
-  window.removeEventListener("appinstalled", onAppInstalled);
 });
 </script>
 
 <template>
-  <header>
-    <nav
-      class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm"
-      aria-label="Primary"
-    >
-      <div class="container">
-        <RouterLink class="navbar-brand" to="/">
-          Trekking Management
+  <header class="sticky-top">
+    <nav class="navbar navbar-expand-lg navbar-dark so-navbar-app" aria-label="Primary">
+      <div class="container-xl px-3 px-md-4">
+        <RouterLink
+          class="navbar-brand d-flex align-items-center gap-2 py-0 text-decoration-none"
+          to="/"
+          aria-label="SummitOps"
+        >
+          <img
+            src="/icons/icon.svg"
+            alt=""
+            width="34"
+            height="34"
+            class="rounded-2 flex-shrink-0"
+          />
+          <span class="d-flex flex-column">
+            <span class="so-brand-wordmark" style="color: #ffffff">SummitOps</span>
+            <span
+              class="so-brand-sub"
+              style="color: rgba(193, 236, 212, 0.85)"
+            >
+              Alpine Dispatch OS
+            </span>
+          </span>
         </RouterLink>
 
         <button
@@ -120,109 +77,59 @@ onUnmounted(() => {
           ref="navCollapseRef"
           class="collapse navbar-collapse"
         >
-          <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-            <li class="nav-item">
-              <RouterLink
-                class="nav-link"
-                exact-active-class="active"
-                to="/"
-              >
-                Home
-              </RouterLink>
-            </li>
-
+          <ul class="navbar-nav mx-auto mb-2 mb-lg-0 gap-lg-1">
             <template v-if="auth.role === 'admin'">
               <li class="nav-item">
-                <RouterLink
-                  class="nav-link"
-                  active-class="active"
-                  to="/admin/dashboard"
-                >
+                <RouterLink class="nav-link so-nav-link-dark" active-class="active" to="/admin/dashboard">
                   Dashboard
                 </RouterLink>
               </li>
               <li class="nav-item">
-                <RouterLink
-                  class="nav-link"
-                  active-class="active"
-                  to="/admin/treks"
-                >
+                <RouterLink class="nav-link so-nav-link-dark" active-class="active" to="/admin/treks">
                   Treks
                 </RouterLink>
               </li>
               <li class="nav-item">
-                <RouterLink
-                  class="nav-link"
-                  active-class="active"
-                  to="/admin/staff"
-                >
+                <RouterLink class="nav-link so-nav-link-dark" active-class="active" to="/admin/staff">
                   Staff
                 </RouterLink>
               </li>
               <li class="nav-item">
-                <RouterLink
-                  class="nav-link"
-                  active-class="active"
-                  to="/admin/users"
-                >
+                <RouterLink class="nav-link so-nav-link-dark" active-class="active" to="/admin/users">
                   Trekkers
                 </RouterLink>
               </li>
               <li class="nav-item">
-                <RouterLink
-                  class="nav-link"
-                  active-class="active"
-                  to="/admin/bookings"
-                >
+                <RouterLink class="nav-link so-nav-link-dark" active-class="active" to="/admin/bookings">
                   Bookings
                 </RouterLink>
               </li>
             </template>
 
             <li v-else-if="auth.role === 'staff'" class="nav-item">
-              <RouterLink
-                class="nav-link"
-                active-class="active"
-                to="/staff/dashboard"
-              >
+              <RouterLink class="nav-link so-nav-link-dark" active-class="active" to="/staff/dashboard">
                 Assigned Treks
               </RouterLink>
             </li>
 
             <template v-else-if="auth.role === 'user'">
               <li class="nav-item">
-                <RouterLink
-                  class="nav-link"
-                  active-class="active"
-                  to="/user/dashboard"
-                >
+                <RouterLink class="nav-link so-nav-link-dark" active-class="active" to="/user/dashboard">
                   Dashboard
                 </RouterLink>
               </li>
               <li class="nav-item">
-                <RouterLink
-                  class="nav-link"
-                  active-class="active"
-                  to="/user/treks"
-                >
+                <RouterLink class="nav-link so-nav-link-dark" active-class="active" to="/user/treks">
                   Explore Treks
                 </RouterLink>
               </li>
               <li class="nav-item">
-                <RouterLink
-                  class="nav-link"
-                  active-class="active"
-                  to="/user/bookings"
-                >
+                <RouterLink class="nav-link so-nav-link-dark" active-class="active" to="/user/bookings">
                   My Bookings
                 </RouterLink>
               </li>
               <li class="nav-item">
-                <RouterLink
-                  class="nav-link"
-                  active-class="active"
-                  to="/user/profile"
-                >
+                <RouterLink class="nav-link so-nav-link-dark" active-class="active" to="/user/profile">
                   Profile
                 </RouterLink>
               </li>
@@ -241,9 +148,12 @@ onUnmounted(() => {
             </button>
 
             <template v-if="auth.isAuthenticated">
-              <span class="text-light small me-1">
+              <span class="small me-1 fw-semibold" style="color: #f8f9ff">
                 {{ auth.user?.full_name }}
-                <span class="badge bg-secondary text-uppercase ms-1">
+                <span
+                  class="badge text-uppercase ms-1"
+                  style="background: #1b4332; color: #c1ecd4"
+                >
                   {{ auth.role }}
                 </span>
               </span>
@@ -261,7 +171,7 @@ onUnmounted(() => {
                 Sign In
               </RouterLink>
               <RouterLink class="btn btn-success btn-sm" to="/register">
-                Trekker Sign Up
+                Start Free Pilot
               </RouterLink>
             </template>
           </div>

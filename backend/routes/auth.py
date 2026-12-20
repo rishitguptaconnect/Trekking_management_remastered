@@ -3,11 +3,17 @@ from flask_jwt_extended import create_access_token
 
 from decorators import role_required
 from extensions import db
-from models import ROLE_ADMIN, ROLE_STAFF, ROLE_USER, User
+from models import ROLE_ADMIN, ROLE_STAFF, ROLE_USER, ROLES, User
 from utils.cache_utils import invalidate_trek_caches
 from utils.responses import json_error
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
+
+ROLE_LABELS = {
+    ROLE_USER: "Trekker",
+    ROLE_STAFF: "Field Guide",
+    ROLE_ADMIN: "Admin",
+}
 
 
 @auth_bp.post("/register")
@@ -94,6 +100,21 @@ def login():
     ).strip()
     password = data.get("password") or ""
 
+    raw_role = data.get("role")
+    requested_role = None
+    if raw_role is not None and raw_role != "":
+        if not isinstance(raw_role, str) or raw_role.strip().lower() not in ROLES:
+            return (
+                jsonify(
+                    {
+                        "error": "Bad Request",
+                        "message": "Invalid role selected.",
+                    }
+                ),
+                400,
+            )
+        requested_role = raw_role.strip().lower()
+
     if not identifier or not password:
         return (
             jsonify(
@@ -129,6 +150,21 @@ def login():
                 {
                     "error": "Forbidden",
                     "message": "Your account has been blacklisted. Contact the administrator.",
+                }
+            ),
+            403,
+        )
+
+    if requested_role and user.role != requested_role:
+        selected_label = ROLE_LABELS.get(requested_role, requested_role)
+        return (
+            jsonify(
+                {
+                    "error": "Forbidden",
+                    "message": (
+                        f"This account does not have {selected_label} access. "
+                        "Please select the correct role tab and try again."
+                    ),
                 }
             ),
             403,

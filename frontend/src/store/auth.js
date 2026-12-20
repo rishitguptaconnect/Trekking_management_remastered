@@ -44,8 +44,12 @@ export const auth = reactive({
     localStorage.removeItem(USER_KEY);
   },
 
-  async login(identifier, password) {
-    const data = await api.post("/auth/login", { identifier, password });
+  async login(identifier, password, role = null) {
+    const payload = { identifier, password, ...(role ? { role } : {}) };
+    const data = await api.post("/auth/login", payload);
+    if (role && data.user?.role !== role) {
+      throw new Error("Selected role does not match this account.");
+    }
     this.setSession(data.access_token, data.user);
     this.hydrated = true;
     return data.user;

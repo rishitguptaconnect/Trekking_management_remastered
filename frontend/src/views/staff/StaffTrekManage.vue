@@ -7,6 +7,8 @@ import toast from "../../store/toast";
 const route = useRoute();
 const trekId = computed(() => route.params.id);
 
+const LIFECYCLE_STEPS = ["Approved", "Open", "Closed", "Ongoing", "Completed"];
+
 const trek = ref(null);
 const allowedNextStatuses = ref([]);
 const maxAvailableSlots = ref(0);
@@ -23,39 +25,46 @@ const successMessage = ref("");
 
 function statusBadgeClass(status) {
   const map = {
-    Pending: "bg-warning text-dark",
-    Approved: "bg-info text-dark",
-    Open: "bg-success",
-    Closed: "bg-secondary",
-    Ongoing: "bg-primary",
-    Completed: "bg-dark",
-    Booked: "bg-success",
-    Cancelled: "bg-danger",
+    Pending: "so-badge-orange",
+    Approved: "so-badge-blue",
+    Open: "so-badge-mint",
+    Closed: "so-badge-slate",
+    Ongoing: "so-badge-blue",
+    Completed: "so-badge-dark",
+    Booked: "so-badge-mint",
+    Cancelled: "so-badge-red",
   };
-  return map[status] || "bg-secondary";
+  return map[status] || "so-badge-slate";
 }
 
 function statusButtonConfig(nextStatus) {
   const configs = {
-    Open: { label: "Open Registrations", btnClass: "btn-success" },
-    Closed: { label: "Close Registrations", btnClass: "btn-secondary" },
-    Ongoing: { label: "Mark as Ongoing", btnClass: "btn-primary" },
-    Completed: { label: "Mark as Completed", btnClass: "btn-dark" },
+    Open: { label: "Open Registrations", btnClass: "so-btn-primary" },
+    Closed: { label: "Close Registrations", btnClass: "so-btn-outline" },
+    Ongoing: { label: "Mark as Ongoing", btnClass: "so-btn-secondary" },
+    Completed: { label: "Mark as Completed", btnClass: "so-btn-primary" },
   };
-  return configs[nextStatus] || { label: `Set ${nextStatus}`, btnClass: "btn-outline-primary" };
+  return configs[nextStatus] || { label: `Set ${nextStatus}`, btnClass: "so-btn-outline" };
 }
 
 function difficultyBadgeClass(diff) {
-  if (diff === "Easy") return "bg-success";
-  if (diff === "Moderate") return "bg-warning text-dark";
-  if (diff === "Hard") return "bg-danger";
-  return "bg-secondary";
+  if (diff === "Easy") return "so-badge-mint";
+  if (diff === "Moderate") return "so-badge-orange";
+  if (diff === "Hard") return "so-badge-red";
+  return "so-badge-slate";
 }
 
 function paymentBadgeClass(status) {
-  if (status === "Paid") return "bg-success-subtle text-success-emphasis border";
-  if (status === "Refunded") return "bg-warning-subtle text-warning-emphasis border";
-  return "bg-secondary-subtle text-secondary-emphasis border";
+  if (status === "Paid") return "so-badge-mint";
+  if (status === "Refunded") return "so-badge-orange";
+  return "so-badge-slate";
+}
+
+function initials(name) {
+  const parts = (name || "P").trim().split(/\s+/);
+  return parts.length >= 2
+    ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+    : (name || "PT").slice(0, 2).toUpperCase();
 }
 
 function formatDateTime(iso) {
@@ -104,9 +113,7 @@ function validateSlots() {
 async function handleUpdateSlots() {
   errorMessage.value = "";
   successMessage.value = "";
-  if (!validateSlots()) {
-    return;
-  }
+  if (!validateSlots()) return;
 
   updatingSlots.value = true;
   try {
@@ -133,9 +140,7 @@ async function handleTransitionStatus(nextStatus) {
       ? `Mark "${trek.value.name}" as Completed? All active Booked participants will be marked Completed and available slots will be set to 0.`
       : `Change trek status from "${trek.value.status}" to "${nextStatus}"?`;
 
-  if (!window.confirm(confirmText)) {
-    return;
-  }
+  if (!window.confirm(confirmText)) return;
 
   updatingStatus.value = true;
   try {
@@ -189,7 +194,7 @@ onMounted(fetchTrekDetail);
 <template>
   <div>
     <div class="mb-3">
-      <RouterLink to="/staff/dashboard" class="text-decoration-none small">
+      <RouterLink to="/staff/dashboard" class="text-decoration-none small fw-semibold" style="color: #1b4332">
         &larr; Back to Assigned Treks
       </RouterLink>
     </div>
@@ -201,64 +206,93 @@ onMounted(fetchTrekDetail);
       {{ successMessage }}
     </div>
 
-    <div v-if="loading && !trek" class="text-center text-muted py-5">
+    <div v-if="loading && !trek" class="so-card p-5 text-center text-muted">
       Loading trek operations...
     </div>
 
     <template v-else-if="trek">
-      <div class="card shadow-sm border-0 mb-4">
-        <div class="card-body p-4">
-          <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+      <!-- Expedition Hero Card -->
+      <div class="so-card mb-4" style="border-left: 4px solid #012d1d">
+        <div class="p-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-2">
             <div>
-              <h1 class="h3 mb-1">
-                {{ trek.name }}
-                <span class="text-muted fs-6 fw-normal">#{{ trek.id }}</span>
-              </h1>
-              <div class="text-muted">
-                {{ trek.location }} &bull; {{ trek.start_date }} to {{ trek.end_date }}
-                ({{ trek.duration_days }} day(s))
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h1 class="so-page-title">{{ trek.name }}</h1>
+                <span class="text-muted fw-semibold">#{{ trek.id }}</span>
+                <span class="so-badge" :class="statusBadgeClass(trek.status)">
+                  &bull; {{ trek.status }}
+                </span>
+              </div>
+              <div class="d-flex flex-wrap gap-3 text-muted small mt-1">
+                <span class="d-inline-flex align-items-center gap-1">
+                  <span class="material-symbols-outlined" style="font-size: 0.95rem">location_on</span>
+                  {{ trek.location }}
+                </span>
+                <span class="d-inline-flex align-items-center gap-1">
+                  <span class="material-symbols-outlined" style="font-size: 0.95rem">calendar_month</span>
+                  {{ trek.start_date }} &rarr; {{ trek.end_date }} ({{ trek.duration_days }} day(s))
+                </span>
+                <span class="d-inline-flex align-items-center gap-1">
+                  <span class="material-symbols-outlined" style="font-size: 0.95rem">groups</span>
+                  {{ trek.booked_count }} / {{ trek.total_slots }} Registered
+                </span>
               </div>
             </div>
-            <div class="d-flex gap-2 align-items-center">
-              <span class="badge" :class="difficultyBadgeClass(trek.difficulty)">
-                {{ trek.difficulty }}
-              </span>
-              <span class="badge fs-6" :class="statusBadgeClass(trek.status)">
-                {{ trek.status }}
-              </span>
-            </div>
+            <span class="so-badge py-2 px-3" :class="difficultyBadgeClass(trek.difficulty)">
+              {{ trek.difficulty }} Difficulty
+            </span>
           </div>
 
-          <p class="mb-2 mt-3">{{ trek.description }}</p>
-          <div v-if="trek.instructions" class="alert alert-light border small mb-0">
-            <strong>Instructions:</strong> {{ trek.instructions }}
+          <p class="mt-3 mb-2 small" style="color: #414844; max-width: 900px">
+            {{ trek.description }}
+          </p>
+
+          <div
+            v-if="trek.instructions"
+            class="mt-3 p-3 rounded-2 small d-flex align-items-start gap-2"
+            style="background: #ffdbcd; color: #7c2e00"
+          >
+            <span class="material-symbols-outlined" style="font-size: 1.05rem">info</span>
+            <span><strong>Instructions:</strong> {{ trek.instructions }}</span>
           </div>
         </div>
       </div>
 
+      <!-- 2-Column Operational Controls -->
       <div class="row g-4 mb-4">
+        <!-- Slot Availability Control -->
         <div class="col-lg-6">
-          <div class="card shadow-sm border-0 h-100">
-            <div id="slots-form-heading" class="card-header bg-white fw-semibold">
-              Slot Availability Control
+          <div class="so-card h-100">
+            <div class="so-card-header">
+              <h2 id="slots-form-heading" class="so-card-title d-inline-flex align-items-center gap-2">
+                <span class="material-symbols-outlined" style="color: #1b4332; font-size: 1.15rem">tune</span>
+                Slot Availability Control
+              </h2>
+              <span class="so-badge so-badge-blue">Atomic Lock</span>
             </div>
-            <div class="card-body">
-              <div class="d-flex flex-wrap gap-3 mb-3 small">
-                <div class="border rounded px-3 py-2">
-                  Total Capacity: <strong>{{ trek.total_slots }}</strong>
+            <div class="p-4">
+              <div class="row g-2 mb-3 text-center">
+                <div class="col-4">
+                  <div class="p-2 rounded-2" style="background: #eff4ff">
+                    <div class="small text-muted" style="font-size: 0.65rem; font-weight: 700">TOTAL</div>
+                    <div class="fw-bold fs-5" style="color: #012d1d">{{ trek.total_slots }}</div>
+                  </div>
                 </div>
-                <div class="border rounded px-3 py-2">
-                  Booked / Completed: <strong>{{ trek.booked_count }}</strong>
+                <div class="col-4">
+                  <div class="p-2 rounded-2" style="background: #eff4ff">
+                    <div class="small text-muted" style="font-size: 0.65rem; font-weight: 700">REGISTERED</div>
+                    <div class="fw-bold fs-5" style="color: #012d1d">{{ trek.booked_count }}</div>
+                  </div>
                 </div>
-                <div class="border rounded px-3 py-2">
-                  Current Available: <strong>{{ trek.available_slots }}</strong>
+                <div class="col-4">
+                  <div class="p-2 rounded-2" style="background: #c1ecd4">
+                    <div class="small" style="font-size: 0.65rem; font-weight: 700; color: #002114">OPEN</div>
+                    <div class="fw-bold fs-5" style="color: #012d1d">{{ trek.available_slots }}</div>
+                  </div>
                 </div>
               </div>
 
-              <div
-                v-if="trek.status === 'Completed'"
-                class="alert alert-secondary py-2 mb-0 small"
-              >
+              <div v-if="trek.status === 'Completed'" class="alert alert-secondary py-2 mb-0 small">
                 This trek is Completed. Slot capacity is locked at 0.
               </div>
 
@@ -269,7 +303,7 @@ onMounted(fetchTrekDetail);
                 @submit.prevent="handleUpdateSlots"
               >
                 <div class="mb-3">
-                  <label for="available-slots-input" class="form-label">
+                  <label for="available-slots-input" class="so-label">
                     Available Slots (0 &ndash; {{ maxAvailableSlots }})
                   </label>
                   <input
@@ -279,34 +313,25 @@ onMounted(fetchTrekDetail);
                     type="number"
                     min="0"
                     :max="maxAvailableSlots"
-                    class="form-control"
+                    class="so-input"
                     :class="{ 'is-invalid': slotError }"
                     :aria-invalid="slotError ? 'true' : 'false'"
-                    :aria-describedby="
-                      slotError ? 'slots-help slots-error' : 'slots-help'
-                    "
+                    :aria-describedby="slotError ? 'slots-help slots-error' : 'slots-help'"
                     required
                     @blur="validateSlots"
                     @input="slotError = ''"
                   />
-                  <div id="slots-help" class="form-text">
+                  <div id="slots-help" class="form-text small">
                     Maximum openable slots: {{ maxAvailableSlots }} (Total
                     {{ trek.total_slots }} minus {{ trek.booked_count }} registered).
                   </div>
-                  <div
-                    v-if="slotError"
-                    id="slots-error"
-                    class="invalid-feedback d-block"
-                  >
+                  <div v-if="slotError" id="slots-error" class="so-field-error">
                     {{ slotError }}
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  class="btn btn-primary"
-                  :disabled="updatingSlots"
-                >
+                <button type="submit" class="so-btn-primary" :disabled="updatingSlots">
+                  <span class="material-symbols-outlined" style="font-size: 1rem">save</span>
                   {{ updatingSlots ? "Updating..." : "Save Available Slots" }}
                 </button>
               </form>
@@ -314,26 +339,34 @@ onMounted(fetchTrekDetail);
           </div>
         </div>
 
+        <!-- Status Transition Actions -->
         <div class="col-lg-6">
-          <div class="card shadow-sm border-0 h-100">
-            <div class="card-header bg-white fw-semibold">
-              Status Transition Actions
+          <div class="so-card h-100 d-flex flex-column">
+            <div class="so-card-header">
+              <h2 class="so-card-title d-inline-flex align-items-center gap-2">
+                <span class="material-symbols-outlined" style="color: #a33e00; font-size: 1.15rem">alt_route</span>
+                Lifecycle &amp; Status Transitions
+              </h2>
+              <span class="so-badge" :class="statusBadgeClass(trek.status)">{{ trek.status }}</span>
             </div>
-            <div class="card-body d-flex flex-column justify-content-between">
+            <div class="p-4 flex-grow-1 d-flex flex-column justify-content-between">
               <div>
-                <p class="small text-muted mb-3">
-                  Current status:
-                  <span class="badge ms-1" :class="statusBadgeClass(trek.status)">
-                    {{ trek.status }}
+                <div class="d-flex flex-wrap gap-1 mb-4">
+                  <span
+                    v-for="step in LIFECYCLE_STEPS"
+                    :key="step"
+                    class="so-badge"
+                    :class="step === trek.status ? 'so-badge-dark' : 'so-badge-slate'"
+                  >
+                    {{ step }}
                   </span>
-                </p>
+                </div>
 
                 <div v-if="allowedNextStatuses.length" class="d-flex flex-wrap gap-2">
                   <button
                     v-for="nextSt in allowedNextStatuses"
                     :key="nextSt"
                     type="button"
-                    class="btn"
                     :class="statusButtonConfig(nextSt).btnClass"
                     :disabled="updatingStatus"
                     @click="handleTransitionStatus(nextSt)"
@@ -348,30 +381,27 @@ onMounted(fetchTrekDetail);
                 </div>
               </div>
 
-              <div class="text-muted small mt-3 pt-2 border-top">
-                Lifecycle: Approved &rarr; Open &harr; Closed &rarr; Ongoing &rarr; Completed
+              <div class="small text-muted mt-4 pt-2 border-top">
+                Allowed lifecycle: Approved &rarr; Open &harr; Closed &rarr; Ongoing &rarr; Completed
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="card shadow-sm border-0">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center">
-          <span class="fw-semibold">Participant Bookings</span>
-          <span class="badge bg-secondary">
-            {{ participants.length }} total record(s)
-          </span>
+      <!-- Participant Roster Table -->
+      <div class="so-card">
+        <div class="so-card-header">
+          <h2 class="so-card-title d-inline-flex align-items-center gap-2">
+            <span class="material-symbols-outlined" style="color: #1b4332; font-size: 1.15rem">groups</span>
+            Participant Roster &amp; Bookings
+          </h2>
+          <span class="so-badge so-badge-blue">{{ participants.length }} record(s)</span>
         </div>
 
-        <div
-          tabindex="0"
-          role="region"
-          aria-label="Participant bookings"
-          class="table-responsive table-region"
-        >
-          <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
+        <div tabindex="0" role="region" aria-label="Participant bookings" class="so-table-wrap">
+          <table class="so-table">
+            <thead>
               <tr>
                 <th scope="col">Booking ID</th>
                 <th scope="col">Participant</th>
@@ -385,30 +415,37 @@ onMounted(fetchTrekDetail);
             </thead>
             <tbody>
               <tr v-if="!participants.length">
-                <td colspan="8" class="text-center text-muted py-4">
+                <td colspan="8" class="text-center text-muted py-5">
                   No participants have booked this trek yet.
                 </td>
               </tr>
               <tr v-for="booking in participants" :key="booking.id">
-                <th scope="row">#{{ booking.id }}</th>
+                <th scope="row" class="text-muted fw-semibold">#{{ booking.id }}</th>
                 <td>
-                  <div class="fw-semibold">
-                    {{ booking.user?.full_name || `User #${booking.user_id}` }}
-                  </div>
-                  <div class="text-muted small">
-                    @{{ booking.user?.username || "unknown" }}
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="so-initials" style="width: 1.9rem; height: 1.9rem; font-size: 0.66rem">
+                      {{ initials(booking.user?.full_name) }}
+                    </span>
+                    <div>
+                      <div class="fw-bold" style="color: #012d1d">
+                        {{ booking.user?.full_name || `User #${booking.user_id}` }}
+                      </div>
+                      <div class="text-muted small">
+                        @{{ booking.user?.username || "unknown" }}
+                      </div>
+                    </div>
                   </div>
                 </td>
                 <td class="small">{{ booking.user?.email || "—" }}</td>
                 <td class="small">{{ booking.user?.contact || "—" }}</td>
                 <td class="small">{{ formatDateTime(booking.booking_date) }}</td>
                 <td>
-                  <span class="badge" :class="statusBadgeClass(booking.status)">
+                  <span class="so-badge" :class="statusBadgeClass(booking.status)">
                     {{ booking.status }}
                   </span>
                 </td>
                 <td>
-                  <span class="badge" :class="paymentBadgeClass(booking.payment_status)">
+                  <span class="so-badge" :class="paymentBadgeClass(booking.payment_status)">
                     {{ booking.payment_status }}
                   </span>
                 </td>
@@ -416,7 +453,7 @@ onMounted(fetchTrekDetail);
                   <button
                     v-if="booking.status === 'Booked'"
                     type="button"
-                    class="btn btn-outline-danger btn-sm"
+                    class="so-btn-danger"
                     :disabled="cancellingId === booking.id"
                     @click="handleCancelParticipant(booking)"
                   >

@@ -67,24 +67,20 @@ function renderCharts() {
           {
             label: "Active / Completed Bookings",
             data: popList.map((t) => t.booked_count),
-            backgroundColor: "rgba(13, 110, 253, 0.78)",
-            borderColor: "#0d6efd",
-            borderWidth: 1,
-            borderRadius: 4,
+            backgroundColor: "#012d1d",
+            hoverBackgroundColor: "#fd6c1a",
+            borderRadius: 6,
+            maxBarThickness: 38,
           },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-        },
+        plugins: { legend: { display: false } },
         scales: {
-          y: {
-            beginAtZero: true,
-            ticks: { precision: 0 },
-          },
+          y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: "#eff4ff" } },
+          x: { grid: { display: false } },
         },
       },
     });
@@ -112,23 +108,26 @@ function renderCharts() {
           {
             data: statusValues,
             backgroundColor: [
-              "#ffc107",
-              "#0dcaf0",
-              "#198754",
-              "#6c757d",
-              "#0d6efd",
-              "#212529",
+              "#fd6c1a",
+              "#86af99",
+              "#1b4332",
+              "#717973",
+              "#2f3d51",
+              "#012d1d",
             ],
             borderWidth: 2,
+            borderColor: "#ffffff",
           },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        cutout: "62%",
         plugins: {
           legend: {
             position: "bottom",
+            labels: { boxWidth: 10, padding: 12, font: { size: 11 } },
           },
         },
       },
@@ -145,11 +144,14 @@ function renderCharts() {
           {
             label: "Trekker Participations",
             data: monthly.counts,
-            borderColor: "#198754",
-            backgroundColor: "rgba(25, 135, 84, 0.14)",
+            borderColor: "#1b4332",
+            backgroundColor: "rgba(27, 67, 50, 0.12)",
             fill: true,
-            tension: 0.3,
+            tension: 0.35,
             pointRadius: 4,
+            pointBackgroundColor: "#fd6c1a",
+            pointBorderColor: "#ffffff",
+            pointBorderWidth: 2,
             pointHoverRadius: 6,
           },
         ],
@@ -157,11 +159,10 @@ function renderCharts() {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
         scales: {
-          y: {
-            beginAtZero: true,
-            ticks: { precision: 0 },
-          },
+          y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: "#eff4ff" } },
+          x: { grid: { display: false } },
         },
       },
     });
@@ -170,23 +171,23 @@ function renderCharts() {
 
 function statusBadgeClass(status) {
   const map = {
-    Pending: "bg-warning text-dark",
-    Approved: "bg-info text-dark",
-    Open: "bg-success",
-    Closed: "bg-secondary",
-    Ongoing: "bg-primary",
-    Completed: "bg-dark",
-    Booked: "bg-success",
-    Cancelled: "bg-danger",
+    Pending: "so-badge-orange",
+    Approved: "so-badge-blue",
+    Open: "so-badge-mint",
+    Closed: "so-badge-slate",
+    Ongoing: "so-badge-blue",
+    Completed: "so-badge-dark",
+    Booked: "so-badge-mint",
+    Cancelled: "so-badge-red",
   };
-  return map[status] || "bg-secondary";
+  return map[status] || "so-badge-slate";
 }
 
 function difficultyBadgeClass(diff) {
-  if (diff === "Easy") return "bg-success";
-  if (diff === "Moderate") return "bg-warning text-dark";
-  if (diff === "Hard") return "bg-danger";
-  return "bg-secondary";
+  if (diff === "Easy") return "so-badge-mint";
+  if (diff === "Moderate") return "so-badge-orange";
+  if (diff === "Hard") return "so-badge-red";
+  return "so-badge-slate";
 }
 
 function formatDateTime(iso) {
@@ -245,24 +246,33 @@ onUnmounted(destroyCharts);
 
 <template>
   <div>
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
       <div>
-        <h1 class="h3 mb-0">Admin Dashboard</h1>
-        <p class="text-muted small mb-0">
-          System overview, Chart.js analytics, and operational snapshots
+        <span class="so-eyebrow-sm">Command Overview</span>
+        <h1 class="so-page-title">Operations &amp; Dispatch</h1>
+        <p class="so-page-sub">
+          Live expedition telemetry, Chart.js analytics, and scheduled Celery jobs
         </p>
       </div>
-      <button
-        type="button"
-        class="btn btn-outline-secondary btn-sm"
-        :disabled="loading"
-        @click="fetchDashboard"
-      >
-        {{ loading ? "Refreshing..." : "Refresh" }}
-      </button>
+      <div class="d-flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="so-btn-outline"
+          :disabled="loading"
+          @click="fetchDashboard"
+        >
+          <span class="material-symbols-outlined" style="font-size: 1.05rem">refresh</span>
+          {{ loading ? "Refreshing..." : "Refresh" }}
+        </button>
+        <RouterLink to="/admin/treks" class="so-btn-primary">
+          <span class="material-symbols-outlined" style="font-size: 1.05rem">add</span>
+          New Trek
+        </RouterLink>
+      </div>
     </div>
 
-    <div v-if="errorMessage" class="alert alert-danger" role="alert">
+    <div v-if="errorMessage" class="alert alert-danger py-2" role="alert">
       {{ errorMessage }}
     </div>
     <div
@@ -279,109 +289,113 @@ onUnmounted(destroyCharts);
       ></button>
     </div>
 
-    <div v-if="loading && !stats" class="text-center py-5 text-muted">
+    <div v-if="loading && !stats" class="so-card p-5 text-center text-muted">
       Loading dashboard metrics...
     </div>
 
     <template v-else-if="stats">
+      <!-- 5 KPI Cards -->
       <div class="row g-3 mb-4">
         <div class="col-sm-6 col-xl">
-          <div class="card shadow-sm h-100 border-0">
-            <div class="card-body">
-              <div class="text-muted small text-uppercase fw-semibold">
-                Total Treks
-              </div>
-              <div class="display-6 fw-bold my-1">{{ stats.total_treks }}</div>
-              <RouterLink to="/admin/treks" class="small text-decoration-none">
-                Manage treks &rarr;
-              </RouterLink>
+          <div class="so-kpi-card so-kpi-accent-primary">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <span class="so-kpi-label">Total Treks</span>
+              <span class="so-kpi-icon">
+                <span class="material-symbols-outlined" style="font-size: 1.15rem">terrain</span>
+              </span>
             </div>
+            <div class="so-kpi-value">{{ stats.total_treks }}</div>
+            <RouterLink to="/admin/treks" class="so-kpi-sub text-decoration-none fw-semibold" style="color: #1b4332">
+              Manage treks &rarr;
+            </RouterLink>
           </div>
         </div>
 
         <div class="col-sm-6 col-xl">
           <div
-            class="card shadow-sm h-100 border-0"
-            :class="{
-              'border-start border-warning border-4': stats.unassigned_treks > 0,
-            }"
+            class="so-kpi-card"
+            :class="stats.unassigned_treks > 0 ? 'so-kpi-accent-orange' : 'so-kpi-accent-mint'"
           >
-            <div class="card-body">
-              <div class="text-muted small text-uppercase fw-semibold">
-                Unassigned Treks
-              </div>
-              <div class="display-6 fw-bold my-1 text-warning-emphasis">
-                {{ stats.unassigned_treks }}
-              </div>
-              <RouterLink to="/admin/treks" class="small text-decoration-none">
-                Assign staff &rarr;
-              </RouterLink>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-sm-6 col-xl">
-          <div class="card shadow-sm h-100 border-0">
-            <div class="card-body">
-              <div class="text-muted small text-uppercase fw-semibold">
-                Trek Staff
-              </div>
-              <div class="display-6 fw-bold my-1">{{ stats.total_staff }}</div>
-              <RouterLink to="/admin/staff" class="small text-decoration-none">
-                Manage staff &rarr;
-              </RouterLink>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-sm-6 col-xl">
-          <div class="card shadow-sm h-100 border-0">
-            <div class="card-body">
-              <div class="text-muted small text-uppercase fw-semibold">
-                Trekkers
-              </div>
-              <div class="display-6 fw-bold my-1">{{ stats.total_users }}</div>
-              <RouterLink to="/admin/users" class="small text-decoration-none">
-                Manage trekkers &rarr;
-              </RouterLink>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-sm-6 col-xl">
-          <div class="card shadow-sm h-100 border-0">
-            <div class="card-body">
-              <div class="text-muted small text-uppercase fw-semibold">
-                Bookings
-              </div>
-              <div class="display-6 fw-bold my-1">
-                {{ stats.total_bookings }}
-              </div>
-              <RouterLink
-                to="/admin/bookings"
-                class="small text-decoration-none"
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <span class="so-kpi-label">Unassigned Treks</span>
+              <span
+                class="so-kpi-icon"
+                :class="stats.unassigned_treks > 0 ? 'so-kpi-icon-orange' : 'so-kpi-icon-mint'"
               >
-                View history &rarr;
-              </RouterLink>
+                <span class="material-symbols-outlined" style="font-size: 1.15rem">warning</span>
+              </span>
             </div>
+            <div
+              class="so-kpi-value"
+              :style="{ color: stats.unassigned_treks > 0 ? '#a33e00' : '#012d1d' }"
+            >
+              {{ stats.unassigned_treks }}
+            </div>
+            <RouterLink to="/admin/treks" class="so-kpi-sub text-decoration-none fw-semibold" style="color: #a33e00">
+              Assign staff &rarr;
+            </RouterLink>
+          </div>
+        </div>
+
+        <div class="col-sm-6 col-xl">
+          <div class="so-kpi-card">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <span class="so-kpi-label">Trek Staff</span>
+              <span class="so-kpi-icon">
+                <span class="material-symbols-outlined" style="font-size: 1.15rem">badge</span>
+              </span>
+            </div>
+            <div class="so-kpi-value">{{ stats.total_staff }}</div>
+            <RouterLink to="/admin/staff" class="so-kpi-sub text-decoration-none fw-semibold" style="color: #1b4332">
+              Manage staff &rarr;
+            </RouterLink>
+          </div>
+        </div>
+
+        <div class="col-sm-6 col-xl">
+          <div class="so-kpi-card">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <span class="so-kpi-label">Trekkers</span>
+              <span class="so-kpi-icon so-kpi-icon-mint">
+                <span class="material-symbols-outlined" style="font-size: 1.15rem">group</span>
+              </span>
+            </div>
+            <div class="so-kpi-value">{{ stats.total_users }}</div>
+            <RouterLink to="/admin/users" class="so-kpi-sub text-decoration-none fw-semibold" style="color: #1b4332">
+              Manage trekkers &rarr;
+            </RouterLink>
+          </div>
+        </div>
+
+        <div class="col-sm-6 col-xl">
+          <div class="so-kpi-card">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <span class="so-kpi-label">Bookings</span>
+              <span class="so-kpi-icon">
+                <span class="material-symbols-outlined" style="font-size: 1.15rem">receipt_long</span>
+              </span>
+            </div>
+            <div class="so-kpi-value">{{ stats.total_bookings }}</div>
+            <RouterLink to="/admin/bookings" class="so-kpi-sub text-decoration-none fw-semibold" style="color: #1b4332">
+              View history &rarr;
+            </RouterLink>
           </div>
         </div>
       </div>
 
+      <!-- Charts Row -->
       <div class="row g-4 mb-4">
         <div class="col-lg-4">
-          <div class="card shadow-sm border-0 h-100">
-            <div class="card-header bg-white fw-semibold">
-              Most Popular Treks
+          <div class="so-card h-100">
+            <div class="so-card-header">
+              <h2 class="so-card-title">Most Popular Treks</h2>
+              <span class="so-badge so-badge-blue">Active / Completed</span>
             </div>
-            <div class="card-body">
-              <div
-                v-if="!stats.popular_treks?.length"
-                class="text-center text-muted py-5 small"
-              >
+            <div class="p-3">
+              <div v-if="!stats.popular_treks?.length" class="text-center text-muted py-5 small">
                 No trek data available yet.
               </div>
-              <div v-else style="position: relative; height: 250px">
+              <div v-else style="position: relative; height: 245px">
                 <canvas
                   ref="popularCanvas"
                   role="img"
@@ -393,18 +407,16 @@ onUnmounted(destroyCharts);
         </div>
 
         <div class="col-lg-4">
-          <div class="card shadow-sm border-0 h-100">
-            <div class="card-header bg-white fw-semibold">
-              Trek Status Distribution
+          <div class="so-card h-100">
+            <div class="so-card-header">
+              <h2 class="so-card-title">Trek Status Distribution</h2>
+              <span class="so-badge so-badge-mint">Live</span>
             </div>
-            <div class="card-body">
-              <div
-                v-if="stats.total_treks === 0"
-                class="text-center text-muted py-5 small"
-              >
+            <div class="p-3">
+              <div v-if="stats.total_treks === 0" class="text-center text-muted py-5 small">
                 No treks created yet.
               </div>
-              <div v-else style="position: relative; height: 250px">
+              <div v-else style="position: relative; height: 245px">
                 <canvas
                   ref="statusCanvas"
                   role="img"
@@ -416,12 +428,13 @@ onUnmounted(destroyCharts);
         </div>
 
         <div class="col-lg-4">
-          <div class="card shadow-sm border-0 h-100">
-            <div class="card-header bg-white fw-semibold">
-              Monthly Booking Participation (6M)
+          <div class="so-card h-100">
+            <div class="so-card-header">
+              <h2 class="so-card-title">Monthly Participation (6M)</h2>
+              <span class="so-badge so-badge-orange">Trend</span>
             </div>
-            <div class="card-body">
-              <div style="position: relative; height: 250px">
+            <div class="p-3">
+              <div style="position: relative; height: 245px">
                 <canvas
                   ref="monthlyCanvas"
                   role="img"
@@ -433,63 +446,64 @@ onUnmounted(destroyCharts);
         </div>
       </div>
 
+      <!-- Status & Difficulty Breakdown -->
       <div class="row g-3 mb-4">
         <div class="col-md-7">
-          <div class="card shadow-sm border-0 h-100">
-            <div class="card-header bg-white fw-semibold">Treks by Status</div>
-            <div class="card-body d-flex flex-wrap gap-2 align-items-center">
+          <div class="so-card h-100">
+            <div class="so-card-header">
+              <h2 class="so-card-title">Treks by Status</h2>
+            </div>
+            <div class="p-3 d-flex flex-wrap gap-2 align-items-center">
               <div
                 v-for="(count, status) in stats.treks_by_status"
                 :key="status"
-                class="border rounded px-3 py-2 d-flex align-items-center gap-2"
+                class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-2"
+                style="background: #eff4ff"
               >
-                <span class="badge" :class="statusBadgeClass(status)">
+                <span class="so-badge" :class="statusBadgeClass(status)">
                   {{ status }}
                 </span>
-                <span class="fw-bold">{{ count }}</span>
+                <span class="fw-bold" style="color: #012d1d">{{ count }}</span>
               </div>
             </div>
           </div>
         </div>
 
         <div class="col-md-5">
-          <div class="card shadow-sm border-0 h-100">
-            <div class="card-header bg-white fw-semibold">
-              Treks by Difficulty
+          <div class="so-card h-100">
+            <div class="so-card-header">
+              <h2 class="so-card-title">Treks by Difficulty</h2>
             </div>
-            <div class="card-body d-flex flex-wrap gap-2 align-items-center">
+            <div class="p-3 d-flex flex-wrap gap-2 align-items-center">
               <div
                 v-for="(count, diff) in stats.treks_by_difficulty"
                 :key="diff"
-                class="border rounded px-3 py-2 d-flex align-items-center gap-2"
+                class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-2"
+                style="background: #eff4ff"
               >
-                <span class="badge" :class="difficultyBadgeClass(diff)">
+                <span class="so-badge" :class="difficultyBadgeClass(diff)">
                   {{ diff }}
                 </span>
-                <span class="fw-bold">{{ count }}</span>
+                <span class="fw-bold" style="color: #012d1d">{{ count }}</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="row g-4">
+      <!-- Snapshot Tables -->
+      <div class="row g-4 mb-4">
         <div class="col-lg-6">
-          <div class="card shadow-sm border-0 h-100">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
-              <span class="fw-semibold">Top 5 Popular Treks</span>
-              <RouterLink to="/admin/treks" class="small text-decoration-none">
-                View all
+          <div class="so-card h-100">
+            <div class="so-card-header">
+              <h2 class="so-card-title">Top 5 Popular Treks</h2>
+              <RouterLink to="/admin/treks" class="small fw-semibold text-decoration-none" style="color: #a33e00">
+                View all &rarr;
               </RouterLink>
             </div>
-            <div
-              tabindex="0"
-              role="region"
-              aria-label="Popular treks"
-              class="table-responsive table-region"
-            >
-              <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
+            <div tabindex="0" role="region" aria-label="Popular treks" class="so-table-wrap">
+              <table class="so-table">
+                <thead>
                   <tr>
                     <th scope="col">Trek</th>
                     <th scope="col">Difficulty</th>
@@ -504,28 +518,22 @@ onUnmounted(destroyCharts);
                     </td>
                   </tr>
                   <tr v-for="trek in stats.popular_treks" :key="trek.id">
-                    <th scope="row" class="fw-semibold">
-                      {{ trek.name }}
-                      <div class="text-muted small fw-normal">
-                        {{ trek.location }}
-                      </div>
+                    <th scope="row">
+                      <div class="fw-bold" style="color: #012d1d">{{ trek.name }}</div>
+                      <div class="text-muted small fw-normal">{{ trek.location }}</div>
                     </th>
                     <td>
-                      <span
-                        class="badge"
-                        :class="difficultyBadgeClass(trek.difficulty)"
-                      >
+                      <span class="so-badge" :class="difficultyBadgeClass(trek.difficulty)">
                         {{ trek.difficulty }}
                       </span>
                     </td>
                     <td>
-                      <span class="badge" :class="statusBadgeClass(trek.status)">
+                      <span class="so-badge" :class="statusBadgeClass(trek.status)">
                         {{ trek.status }}
                       </span>
                     </td>
-                    <td>
-                      <span class="fw-semibold">{{ trek.booked_count }}</span>
-                      / {{ trek.total_slots }}
+                    <td class="fw-semibold">
+                      {{ trek.booked_count }} <span class="text-muted fw-normal">/ {{ trek.total_slots }}</span>
                     </td>
                   </tr>
                 </tbody>
@@ -535,24 +543,16 @@ onUnmounted(destroyCharts);
         </div>
 
         <div class="col-lg-6">
-          <div class="card shadow-sm border-0 h-100">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
-              <span class="fw-semibold">Latest 5 Bookings</span>
-              <RouterLink
-                to="/admin/bookings"
-                class="small text-decoration-none"
-              >
-                View all
+          <div class="so-card h-100">
+            <div class="so-card-header">
+              <h2 class="so-card-title">Latest 5 Bookings</h2>
+              <RouterLink to="/admin/bookings" class="small fw-semibold text-decoration-none" style="color: #a33e00">
+                View all &rarr;
               </RouterLink>
             </div>
-            <div
-              tabindex="0"
-              role="region"
-              aria-label="Recent bookings"
-              class="table-responsive table-region"
-            >
-              <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
+            <div tabindex="0" role="region" aria-label="Recent bookings" class="so-table-wrap">
+              <table class="so-table">
+                <thead>
                   <tr>
                     <th scope="col">ID</th>
                     <th scope="col">Trekker</th>
@@ -568,26 +568,15 @@ onUnmounted(destroyCharts);
                     </td>
                   </tr>
                   <tr v-for="booking in stats.recent_bookings" :key="booking.id">
-                    <th scope="row">#{{ booking.id }}</th>
+                    <th scope="row" class="fw-semibold">#{{ booking.id }}</th>
+                    <td>{{ booking.user?.full_name || `User #${booking.user_id}` }}</td>
+                    <td>{{ booking.trek?.name || `Trek #${booking.trek_id}` }}</td>
                     <td>
-                      {{
-                        booking.user?.full_name || `User #${booking.user_id}`
-                      }}
-                    </td>
-                    <td>
-                      {{ booking.trek?.name || `Trek #${booking.trek_id}` }}
-                    </td>
-                    <td>
-                      <span
-                        class="badge"
-                        :class="statusBadgeClass(booking.status)"
-                      >
+                      <span class="so-badge" :class="statusBadgeClass(booking.status)">
                         {{ booking.status }}
                       </span>
                     </td>
-                    <td class="small text-muted">
-                      {{ formatDateTime(booking.booking_date) }}
-                    </td>
+                    <td class="small text-muted">{{ formatDateTime(booking.booking_date) }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -596,28 +585,31 @@ onUnmounted(destroyCharts);
         </div>
       </div>
 
-      <div class="card shadow-sm border-0 mt-4">
-        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <!-- Scheduled Celery Jobs -->
+      <div class="so-card" style="border-left: 4px solid #1b4332">
+        <div class="p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
           <div>
-            <div class="fw-semibold">
-              Scheduled Celery Jobs (On-Demand Trigger)
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <span class="material-symbols-outlined" style="color: #a33e00; font-size: 1.2rem">schedule_send</span>
+              <span class="so-card-title">Scheduled Celery Jobs (On-Demand Dispatch)</span>
             </div>
             <div class="text-muted small">
-              Trigger daily trek reminders or monthly activity email reports immediately via Celery
+              Trigger daily trek reminders or monthly activity email reports immediately via Redis / Celery
             </div>
           </div>
           <div class="d-flex flex-wrap gap-2">
             <button
               type="button"
-              class="btn btn-outline-primary btn-sm"
+              class="so-btn-primary"
               :disabled="triggeringJob"
               @click="triggerJob('/admin/jobs/daily-reminders')"
             >
+              <span class="material-symbols-outlined" style="font-size: 1rem">notifications_active</span>
               Run Daily Reminders
             </button>
             <button
               type="button"
-              class="btn btn-outline-dark btn-sm"
+              class="so-btn-outline"
               :disabled="triggeringJob"
               @click="triggerJob('/admin/jobs/monthly-report')"
             >
@@ -625,7 +617,7 @@ onUnmounted(destroyCharts);
             </button>
             <button
               type="button"
-              class="btn btn-outline-secondary btn-sm"
+              class="so-btn-outline"
               :disabled="triggeringJob"
               @click="triggerCurrentMonthReport"
             >
