@@ -9,7 +9,7 @@ if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 import click
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, redirect, request
 
 from celery_app import celery_init_app
 from config import Config, validate_production_config
@@ -181,6 +181,36 @@ def create_app(config_class=Config) -> Flask:
     app.register_blueprint(staff_bp)
     app.register_blueprint(user_bp)
     app.register_blueprint(public_bp)
+
+    @app.get("/")
+    def root_index():
+        origins = app.config.get("CORS_ORIGINS") or []
+        frontend_url = next(
+            (origin for origin in origins if origin.startswith("https://")),
+            None,
+        )
+        if (
+            os.getenv("VERCEL") == "1"
+            and frontend_url
+            and request.accept_mimetypes.accept_html
+            and request.accept_mimetypes.best != "application/json"
+        ):
+            return redirect(frontend_url, code=302)
+        return (
+            jsonify(
+                {
+                    "service": "SummitOps Trekking Management API",
+                    "status": "ok",
+                    "health": "/api/health",
+                    "frontend": frontend_url,
+                }
+            ),
+            200,
+        )
+
+    @app.get("/favicon.ico")
+    def favicon():
+        return "", 204
 
     @app.get("/api/health")
     def health_check():
