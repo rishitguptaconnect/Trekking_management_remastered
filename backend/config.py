@@ -27,6 +27,20 @@ def parse_cors_origins(raw: str) -> list[str]:
     return [origin.strip() for origin in (raw or "").split(",") if origin.strip()]
 
 
+def _resolve_redis_url(primary_keys: tuple[str, ...], default: str) -> str:
+    """Resolve a Redis URL checking explicit keys first, then prefixed *_REDIS_URL/*_KV_URL vars."""
+    for key in primary_keys:
+        val = (os.getenv(key) or "").strip()
+        if val:
+            return val
+    for key in sorted(os.environ):
+        if key.endswith("_REDIS_URL") or key.endswith("_KV_URL"):
+            val = (os.environ.get(key) or "").strip()
+            if val:
+                return val
+    return (default or "").strip()
+
+
 def resolve_exports_dir(raw: str) -> str:
     """Resolve exports directory relative to backend/ when not already absolute."""
     cleaned = (raw or "exports").strip() or "exports"
@@ -121,31 +135,18 @@ class Config:
         }
     )
 
-    REDIS_BROKER_URL = (
-        os.getenv("REDIS_BROKER_URL")
-        or os.getenv("CELERY_BROKER_URL")
-        or (
-            (os.getenv("REDIS_URL") or os.getenv("KV_URL") or "")
-            if IS_VERCEL
-            else "redis://localhost:6379/0"
-        )
-    ).strip()
-    REDIS_RESULT_BACKEND = (
-        os.getenv("REDIS_RESULT_BACKEND")
-        or os.getenv("CELERY_RESULT_BACKEND")
-        or (
-            (os.getenv("REDIS_URL") or os.getenv("KV_URL") or "")
-            if IS_VERCEL
-            else "redis://localhost:6379/0"
-        )
-    ).strip()
-    REDIS_CACHE_URL = (
-        os.getenv("REDIS_CACHE_URL")
-        or os.getenv("CACHE_REDIS_URL")
-        or os.getenv("REDIS_URL")
-        or os.getenv("KV_URL")
-        or ("" if IS_VERCEL else "redis://localhost:6379/1")
-    ).strip()
+    REDIS_BROKER_URL = _resolve_redis_url(
+        ("REDIS_BROKER_URL", "CELERY_BROKER_URL", "REDIS_URL", "KV_URL"),
+        "" if IS_VERCEL else "redis://localhost:6379/0",
+    )
+    REDIS_RESULT_BACKEND = _resolve_redis_url(
+        ("REDIS_RESULT_BACKEND", "CELERY_RESULT_BACKEND", "REDIS_URL", "KV_URL"),
+        "" if IS_VERCEL else "redis://localhost:6379/0",
+    )
+    REDIS_CACHE_URL = _resolve_redis_url(
+        ("REDIS_CACHE_URL", "CACHE_REDIS_URL", "REDIS_URL", "KV_URL"),
+        "" if IS_VERCEL else "redis://localhost:6379/1",
+    )
 
     # Aliases preserved for existing Celery / Flask-Caching integrations
     CELERY_BROKER_URL = REDIS_BROKER_URL

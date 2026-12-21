@@ -204,6 +204,63 @@ def create_app(config_class=Config) -> Flask:
         res = send_monthly_activity_report()
         return jsonify({"status": "ok", "result": res}), 200
 
+    def _seed_admin_if_missing() -> tuple[str, str, str]:
+        username = (app.config.get("ADMIN_USERNAME") or "admin").strip()
+        email = (app.config.get("ADMIN_EMAIL") or "admin@trekking.local").strip().lower()
+        password = app.config.get("ADMIN_PASSWORD") or ""
+        full_name = (app.config.get("ADMIN_NAME") or "System Admin").strip()
+
+        if not password:
+            raise ValueError(
+                "ADMIN_PASSWORD is required in backend/.env or environment variables."
+            )
+
+        existing = User.query.filter(
+            db.or_(
+                db.func.lower(User.username) == username.lower(),
+                db.func.lower(User.email) == email.lower(),
+                User.role == ROLE_ADMIN,
+            )
+        ).first()
+        if existing is not None:
+            return "skipped", existing.username, existing.email
+
+        admin = User(
+            username=username,
+            email=email,
+            full_name=full_name,
+            role=ROLE_ADMIN,
+            is_blacklisted=False,
+        )
+        admin.set_password(password)
+        db.session.add(admin)
+        db.session.commit()
+        return "created", admin.username, admin.email
+
+    @app.post("/api/cron/bootstrap")
+    def cron_bootstrap():
+        if not _verify_cron_bearer(app):
+            return jsonify({"error": "Unauthorized", "message": "Invalid cron credentials."}), 401
+        from flask_migrate import upgrade
+
+        migrations_dir = str(Path(__file__).resolve().parent / "migrations")
+        upgrade(directory=migrations_dir)
+        revision = db.session.execute(
+            db.text("SELECT version_num FROM alembic_version LIMIT 1")
+        ).scalar()
+        admin_status, admin_username, _admin_email = _seed_admin_if_missing()
+        return (
+            jsonify(
+                {
+                    "status": "ok",
+                    "revision": revision,
+                    "admin_status": admin_status,
+                    "admin_username": admin_username,
+                }
+            ),
+            200,
+        )
+
     @app.cli.command("run-reminders")
     def cli_run_reminders():
         from tasks.reminders import send_daily_trek_reminders
@@ -227,38 +284,15 @@ def create_app(config_class=Config) -> Flask:
 
     @app.cli.command("seed-admin")
     def cli_seed_admin():
-        username = (app.config.get("ADMIN_USERNAME") or "admin").strip()
-        email = (app.config.get("ADMIN_EMAIL") or "admin@trekking.local").strip().lower()
-        password = app.config.get("ADMIN_PASSWORD") or ""
-        full_name = (app.config.get("ADMIN_NAME") or "System Admin").strip()
+        try:
+            status, username, email = _seed_admin_if_missing()
+        except ValueError as err:
+            raise click.ClickException(str(err)) from err
 
-        if not password:
-            raise click.ClickException(
-                "ADMIN_PASSWORD is required in backend/.env or environment variables."
-            )
-
-        existing = User.query.filter(
-            db.or_(
-                db.func.lower(User.username) == username.lower(),
-                db.func.lower(User.email) == email.lower(),
-                User.role == ROLE_ADMIN,
-            )
-        ).first()
-        if existing is not None:
+        if status == "skipped":
             click.echo("Admin already exists — skipping")
             return
-
-        admin = User(
-            username=username,
-            email=email,
-            full_name=full_name,
-            role=ROLE_ADMIN,
-            is_blacklisted=False,
-        )
-        admin.set_password(password)
-        db.session.add(admin)
-        db.session.commit()
-        click.echo(f"Seeded admin user '{admin.username}' ({admin.email}).")
+        click.echo(f"Seeded admin user '{username}' ({email}).")
 
     return app
 
