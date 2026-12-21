@@ -1,3 +1,4 @@
+import os
 from datetime import date, datetime
 
 from flask import Blueprint, jsonify, request
@@ -650,6 +651,18 @@ def list_bookings():
 @admin_bp.post("/jobs/daily-reminders")
 @admin_required
 def trigger_daily_reminders():
+    if os.getenv("VERCEL") == "1":
+        res = send_daily_trek_reminders()
+        return (
+            jsonify(
+                {
+                    "message": "Daily trek reminders executed.",
+                    "result": res,
+                }
+            ),
+            200,
+        )
+
     task = send_daily_trek_reminders.delay()
     return (
         jsonify(
@@ -676,6 +689,18 @@ def trigger_monthly_report():
                 raise ValueError("Month must be between 1 and 12.")
         except ValueError as err:
             return jsonify({"error": "Bad Request", "message": str(err)}), 400
+
+    if os.getenv("VERCEL") == "1":
+        res = send_monthly_activity_report(year=year, month=month)
+        return (
+            jsonify(
+                {
+                    "message": "Monthly activity report executed.",
+                    "result": res,
+                }
+            ),
+            200,
+        )
 
     task = send_monthly_activity_report.delay(year=year, month=month)
     return (

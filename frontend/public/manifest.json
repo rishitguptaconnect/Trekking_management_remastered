@@ -1,13 +1,13 @@
 {
   "id": "/",
-  "name": "Trekking Management Application",
-  "short_name": "TrekMgmt",
-  "description": "Role-based Trekking Management System for Admin, Trek Staff, and Trekkers.",
+  "name": "SummitOps",
+  "short_name": "SummitOps",
+  "description": "Role-based Himalayan Trekking Management Platform for Admin, Trek Staff, and Trekkers.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#212529",
-  "background_color": "#f8f9fa",
+  "theme_color": "#012d1d",
+  "background_color": "#f8f9ff",
   "icons": [
     {
       "src": "/icons/icon-192.png",

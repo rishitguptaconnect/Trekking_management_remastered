@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{tests/**,exports/**,__pycache__/**,*.sqlite3}"
+    }
+  },
+  "crons": [
+    { "path": "/api/cron/daily-reminders", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/monthly-report", "schedule": "0 4 1 * *" }
+  ]
+}

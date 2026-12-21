@@ -15,6 +15,8 @@ __pycache__/
 # Environment
 .env
 .env.*
+.env.local
+.env.*.local
 backend/.env
 backend/.env.*
 frontend/.env
@@ -22,6 +24,11 @@ frontend/.env.*
 !.env.example
 !backend/.env.example
 !frontend/.env.example
+
+# Vercel
+.vercel
+backend/.vercel
+frontend/.vercel
 
 # Node / Frontend
 node_modules/

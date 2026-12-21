@@ -1,9 +1,27 @@
+import redis
 from flask import current_app
 
 from extensions import cache, db
 from models import TREK_STATUS_APPROVED, TREK_STATUS_OPEN, Trek
 
 CACHE_TTL_SECONDS = 120
+
+
+def get_redis_client():
+    """Return a short-timeout Redis client for redis:// or rediss:// URLs, or None."""
+    redis_url = (current_app.config.get("REDIS_CACHE_URL") or "").strip()
+    if not redis_url:
+        return None
+    try:
+        return redis.Redis.from_url(
+            redis_url,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+        )
+    except Exception as exc:
+        current_app.logger.warning("Redis client init skipped: %s", exc)
+        return None
 
 
 def build_user_treks_cache_key(
@@ -93,8 +111,12 @@ def get_cached_user_treks_catalog(
 
 
 def invalidate_trek_caches() -> None:
-    """Clear prefixed Flask-Caching keys in Redis DB /1 without touching Celery DB /0."""
+    """Clear prefixed Flask-Caching keys safely on dual-DB or single-DB Redis (redis:// / rediss://)."""
     try:
+        cache_type = (current_app.config.get("CACHE_TYPE") or "").strip()
+        if cache_type == "NullCache":
+            return
+
         backend = getattr(cache, "cache", None)
         write_client = getattr(backend, "_write_client", None)
         key_prefix = getattr(backend, "key_prefix", None) or current_app.config.get(

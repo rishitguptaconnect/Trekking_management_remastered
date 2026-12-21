@@ -86,9 +86,11 @@ def validate_production_config(config) -> None:
 
 
 class Config:
+    IS_VERCEL = os.getenv("VERCEL") == "1"
     FLASK_ENV = os.getenv("FLASK_ENV", "development").strip().lower()
     SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "").strip()
+    CRON_SECRET = os.getenv("CRON_SECRET", "").strip()
     JWT_ACCESS_TOKEN_EXPIRES_HOURS = int(
         os.getenv("JWT_ACCESS_TOKEN_EXPIRES_HOURS")
         or os.getenv("JWT_ACCESS_HOURS")
@@ -97,37 +99,62 @@ class Config:
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=JWT_ACCESS_TOKEN_EXPIRES_HOURS)
 
     DATABASE_URL = normalize_database_url(
-        os.getenv("DATABASE_URL") or os.getenv("SQLALCHEMY_DATABASE_URI", "")
+        os.getenv("DATABASE_URL")
+        or os.getenv("POSTGRES_URL")
+        or os.getenv("SQLALCHEMY_DATABASE_URI", "")
     )
     SQLALCHEMY_DATABASE_URI = DATABASE_URL
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SQLALCHEMY_ENGINE_OPTIONS = {
-        "pool_pre_ping": True,
-        "pool_recycle": 300,
-        "pool_size": 5,
-        "max_overflow": 10,
-    }
+    SQLALCHEMY_ENGINE_OPTIONS = (
+        {
+            "pool_pre_ping": True,
+            "pool_recycle": 300,
+            "pool_size": 2,
+            "max_overflow": 3,
+        }
+        if IS_VERCEL
+        else {
+            "pool_pre_ping": True,
+            "pool_recycle": 300,
+            "pool_size": 5,
+            "max_overflow": 10,
+        }
+    )
 
     REDIS_BROKER_URL = (
         os.getenv("REDIS_BROKER_URL")
         or os.getenv("CELERY_BROKER_URL")
-        or "redis://localhost:6379/0"
+        or (
+            (os.getenv("REDIS_URL") or os.getenv("KV_URL") or "")
+            if IS_VERCEL
+            else "redis://localhost:6379/0"
+        )
     ).strip()
     REDIS_RESULT_BACKEND = (
         os.getenv("REDIS_RESULT_BACKEND")
         or os.getenv("CELERY_RESULT_BACKEND")
-        or "redis://localhost:6379/0"
+        or (
+            (os.getenv("REDIS_URL") or os.getenv("KV_URL") or "")
+            if IS_VERCEL
+            else "redis://localhost:6379/0"
+        )
     ).strip()
     REDIS_CACHE_URL = (
         os.getenv("REDIS_CACHE_URL")
         or os.getenv("CACHE_REDIS_URL")
-        or "redis://localhost:6379/1"
+        or os.getenv("REDIS_URL")
+        or os.getenv("KV_URL")
+        or ("" if IS_VERCEL else "redis://localhost:6379/1")
     ).strip()
 
     # Aliases preserved for existing Celery / Flask-Caching integrations
     CELERY_BROKER_URL = REDIS_BROKER_URL
     CELERY_RESULT_BACKEND = REDIS_RESULT_BACKEND
-    CACHE_TYPE = os.getenv("CACHE_TYPE", "RedisCache")
+    CACHE_TYPE = (
+        "NullCache"
+        if IS_VERCEL and not REDIS_CACHE_URL
+        else os.getenv("CACHE_TYPE", "RedisCache")
+    )
     CACHE_REDIS_URL = REDIS_CACHE_URL
     CACHE_DEFAULT_TIMEOUT = int(os.getenv("CACHE_DEFAULT_TIMEOUT") or "120")
     CACHE_KEY_PREFIX = os.getenv("CACHE_KEY_PREFIX", "mad2_trek:")

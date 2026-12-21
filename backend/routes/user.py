@@ -1,8 +1,11 @@
+import json
+import os
+import uuid
 from datetime import date
 from pathlib import Path
 
 from celery.result import AsyncResult
-from flask import Blueprint, current_app, g, jsonify, request, send_from_directory
+from flask import Blueprint, Response, current_app, g, jsonify, request, send_from_directory
 from sqlalchemy.exc import IntegrityError
 
 from decorators import user_required
@@ -24,10 +27,11 @@ from models import (
     User,
 )
 from models.models import utcnow
-from tasks.exports import export_user_bookings_csv
+from tasks.exports import build_user_bookings_csv, export_user_bookings_csv
 from utils.cache_utils import (
     CACHE_TTL_SECONDS,
     get_cached_user_treks_catalog,
+    get_redis_client,
     invalidate_trek_caches,
 )
 from utils.responses import json_error
@@ -378,9 +382,49 @@ def cancel_user_booking(booking_id: int):
     )
 
 
+EXPORT_REDIS_PREFIX = "trekking:export:"
+EXPORT_REDIS_TTL_SECONDS = 1800
+
+
+def _is_vercel_runtime() -> bool:
+    return os.getenv("VERCEL") == "1"
+
+
 @user_bp.post("/bookings/export")
 @user_required
 def trigger_bookings_export():
+    if _is_vercel_runtime():
+        filename, csv_content = build_user_bookings_csv(g.current_user.id)
+        export_id = f"u{g.current_user.id}_{uuid.uuid4().hex}"
+        redis_client = get_redis_client()
+        if redis_client is not None:
+            try:
+                redis_client.set(
+                    f"{EXPORT_REDIS_PREFIX}{export_id}",
+                    json.dumps(
+                        {
+                            "user_id": g.current_user.id,
+                            "filename": filename,
+                            "csv": csv_content,
+                        }
+                    ),
+                    ex=EXPORT_REDIS_TTL_SECONDS,
+                )
+            except Exception as exc:
+                current_app.logger.warning("Export Redis store skipped: %s", exc)
+        return (
+            jsonify(
+                {
+                    "task_id": export_id,
+                    "state": "SUCCESS",
+                    "filename": filename,
+                    "download_url": f"/api/user/bookings/export/{export_id}/download",
+                    "message": "CSV export ready.",
+                }
+            ),
+            202,
+        )
+
     task = export_user_bookings_csv.delay(g.current_user.id)
     return (
         jsonify(
@@ -396,6 +440,52 @@ def trigger_bookings_export():
 @user_bp.get("/bookings/export/<string:task_id>")
 @user_required
 def bookings_export_status(task_id: str):
+    if _is_vercel_runtime():
+        expected_prefix = f"u{g.current_user.id}_"
+        if not task_id.startswith(expected_prefix):
+            return (
+                jsonify(
+                    {
+                        "error": "Forbidden",
+                        "message": "You do not have access to this export task.",
+                    }
+                ),
+                403,
+            )
+
+        filename = f"bookings_user_{g.current_user.id}.csv"
+        redis_client = get_redis_client()
+        if redis_client is not None:
+            try:
+                raw = redis_client.get(f"{EXPORT_REDIS_PREFIX}{task_id}")
+                if raw:
+                    cached = json.loads(raw)
+                    if cached.get("user_id") != g.current_user.id:
+                        return (
+                            jsonify(
+                                {
+                                    "error": "Forbidden",
+                                    "message": "You do not have access to this export task.",
+                                }
+                            ),
+                            403,
+                        )
+                    filename = cached.get("filename") or filename
+            except Exception as exc:
+                current_app.logger.warning("Export Redis lookup skipped: %s", exc)
+
+        return (
+            jsonify(
+                {
+                    "task_id": task_id,
+                    "state": "SUCCESS",
+                    "filename": filename,
+                    "download_url": f"/api/user/bookings/export/{task_id}/download",
+                }
+            ),
+            200,
+        )
+
     celery_app = current_app.extensions["celery"]
     result = AsyncResult(task_id, app=celery_app)
 
@@ -442,6 +532,52 @@ def bookings_export_status(task_id: str):
 @user_bp.get("/bookings/export/<string:task_id>/download")
 @user_required
 def download_bookings_export(task_id: str):
+    if _is_vercel_runtime():
+        expected_prefix = f"u{g.current_user.id}_"
+        if not task_id.startswith(expected_prefix):
+            return (
+                jsonify(
+                    {
+                        "error": "Forbidden",
+                        "message": "You do not have permission to download this file.",
+                    }
+                ),
+                403,
+            )
+
+        filename = None
+        csv_content = None
+        redis_client = get_redis_client()
+        if redis_client is not None:
+            try:
+                raw = redis_client.get(f"{EXPORT_REDIS_PREFIX}{task_id}")
+                if raw:
+                    cached = json.loads(raw)
+                    if cached.get("user_id") != g.current_user.id:
+                        return (
+                            jsonify(
+                                {
+                                    "error": "Forbidden",
+                                    "message": "You do not have permission to download this file.",
+                                }
+                            ),
+                            403,
+                        )
+                    filename = cached.get("filename")
+                    csv_content = cached.get("csv")
+            except Exception as exc:
+                current_app.logger.warning("Export Redis download read skipped: %s", exc)
+
+        if not filename or csv_content is None:
+            filename, csv_content = build_user_bookings_csv(g.current_user.id)
+
+        return Response(
+            csv_content,
+            status=200,
+            mimetype="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
     celery_app = current_app.extensions["celery"]
     result = AsyncResult(task_id, app=celery_app)
 

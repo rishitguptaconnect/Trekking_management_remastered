@@ -1,12 +1,15 @@
+import hmac
+import os
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 BACKEND_DIR = str(Path(__file__).resolve().parent)
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 import click
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 
 from celery_app import celery_init_app
 from config import Config, validate_production_config
@@ -99,6 +102,42 @@ def register_jwt_handlers() -> None:
         )
 
 
+def _build_cache_config(app_config) -> dict:
+    cache_type = (app_config.get("CACHE_TYPE") or "RedisCache").strip()
+    redis_cache_url = (app_config.get("REDIS_CACHE_URL") or "").strip()
+    if cache_type != "RedisCache" or not redis_cache_url:
+        return {"CACHE_TYPE": "NullCache"}
+
+    parsed = urlparse(redis_cache_url)
+    db_index = 0
+    path_segment = (parsed.path or "").strip("/")
+    if path_segment.isdigit():
+        db_index = int(path_segment)
+
+    return {
+        "CACHE_TYPE": "RedisCache",
+        "CACHE_REDIS_URL": redis_cache_url,
+        "CACHE_REDIS_DB": db_index,
+        "CACHE_DEFAULT_TIMEOUT": app_config.get("CACHE_DEFAULT_TIMEOUT", 120),
+        "CACHE_KEY_PREFIX": app_config.get("CACHE_KEY_PREFIX", "mad2_trek:"),
+        "CACHE_OPTIONS": {
+            "socket_connect_timeout": 2,
+            "socket_timeout": 2,
+        },
+    }
+
+
+def _verify_cron_bearer(app: Flask) -> bool:
+    expected = (app.config.get("CRON_SECRET") or "").strip()
+    if not expected:
+        return False
+    auth_header = request.headers.get("Authorization") or ""
+    if not auth_header.startswith("Bearer "):
+        return False
+    token = auth_header[len("Bearer "):].strip()
+    return bool(token) and hmac.compare_digest(token, expected)
+
+
 def create_app(config_class=Config) -> Flask:
     app = Flask(__name__)
     app.config.from_object(config_class)
@@ -118,16 +157,9 @@ def create_app(config_class=Config) -> Flask:
             }
         },
     )
-    cache.init_app(
-        app,
-        config={
-            "CACHE_TYPE": app.config.get("CACHE_TYPE", "RedisCache"),
-            "CACHE_REDIS_URL": app.config["REDIS_CACHE_URL"],
-            "CACHE_DEFAULT_TIMEOUT": app.config.get("CACHE_DEFAULT_TIMEOUT", 120),
-            "CACHE_KEY_PREFIX": app.config.get("CACHE_KEY_PREFIX", "mad2_trek:"),
-        },
-    )
-    celery_init_app(app)
+    cache.init_app(app, config=_build_cache_config(app.config))
+    if os.getenv("VERCEL") != "1":
+        celery_init_app(app)
 
     register_error_handlers(app)
     register_jwt_handlers()
@@ -153,6 +185,24 @@ def create_app(config_class=Config) -> Flask:
     @app.get("/api/health")
     def health_check():
         return jsonify({"status": "ok"}), 200
+
+    @app.get("/api/cron/daily-reminders")
+    def cron_daily_reminders():
+        if not _verify_cron_bearer(app):
+            return jsonify({"error": "Unauthorized", "message": "Invalid cron credentials."}), 401
+        from tasks.reminders import send_daily_trek_reminders
+
+        res = send_daily_trek_reminders()
+        return jsonify({"status": "ok", "result": res}), 200
+
+    @app.get("/api/cron/monthly-report")
+    def cron_monthly_report():
+        if not _verify_cron_bearer(app):
+            return jsonify({"error": "Unauthorized", "message": "Invalid cron credentials."}), 401
+        from tasks.reports import send_monthly_activity_report
+
+        res = send_monthly_activity_report()
+        return jsonify({"status": "ok", "result": res}), 200
 
     @app.cli.command("run-reminders")
     def cli_run_reminders():
@@ -213,6 +263,7 @@ def create_app(config_class=Config) -> Flask:
     return app
 
 
+app = create_app()
+
 if __name__ == "__main__":
-    application = create_app()
-    application.run(debug=True, port=5000)
+    app.run(debug=True, port=5000)
