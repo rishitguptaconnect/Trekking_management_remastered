@@ -4,13 +4,9 @@ Full-stack role-based Himalayan trekking management platform built for **Admin**
 
 ---
 
-## Live Deployment
+## Live Website
 
-- **Web App (Frontend):** https://trekking-management-web.vercel.app
-- **REST API (Backend):** https://trekking-management-remastered.vercel.app
-- **Health Check:** https://trekking-management-remastered.vercel.app/api/health
-
-*(Browser visits to the API root redirect automatically to the live web app.)*
+**Live App:** https://trekking-management-web.vercel.app
 
 ---
 
@@ -126,7 +122,7 @@ This monorepo deploys as **two separate Vercel projects**:
 2. **Frontend (`trekking-management-web`):**
    - Root Directory: `frontend`, Framework Preset: `Vite`, Build Command: `npm run build`, Output Directory: `dist`
    - SPA history-mode rewrite configured in `frontend/vercel.json`
-   - Required Env Var: `VITE_API_BASE_URL=https://trekking-management-remastered.vercel.app`
+   - Required Env Var: `VITE_API_BASE_URL=https://<your-backend-domain>.vercel.app`
 
 ---
 
