@@ -1,21 +1,35 @@
-# Trekking Management Application (TMA-V2)
+# SummitOps — Trekking Management Application
 
-Trekking Management Application V2 built for the **IITM MAD-II** project. It supports public landing statistics, role-based trek lifecycle management, Redis API caching, asynchronous CSV exports, and scheduled email/Google Chat notifications.
+Full-stack role-based Himalayan trekking management platform built for **Admin**, **Trek Staff (Field Guides)**, and **Trekkers**. It supports public landing statistics, atomic row-locked slot reservations, role-enforced JWT authentication, Redis API caching, CSV booking exports, and scheduled email notifications.
+
+---
+
+## Live Deployment
+
+- **Web App (Frontend):** https://trekking-management-web.vercel.app
+- **REST API (Backend):** https://trekking-management-remastered.vercel.app
+- **Health Check:** https://trekking-management-remastered.vercel.app/api/health
+
+*(Browser visits to the API root redirect automatically to the live web app.)*
 
 ---
 
 ## User Roles
 
-- **Admin (`admin`)**: Single seeded system administrator (`seed_admin()`). Creates and assigns Trek Staff, creates/edits/deletes treks, blacklists or unblacklists users and staff, views Chart.js analytics on `/api/admin/dashboard`, and can trigger scheduled demo jobs on demand.
-- **Trek Staff (`staff`)**: Created only by the Admin (no self-registration). Manages only assigned treks: adjusts available slots, transitions trek status (`Approved -> Open <-> Closed -> Ongoing -> Completed`), views participant rosters, and cancels participant bookings.
-- **Trekker (`user`)**: Self-registers and logs in via JWT, browses/filters open treks, completes simulated booking payments, tracks booking history, cancels upcoming bookings, exports booking history asynchronously as CSV, and edits profile details.
+- **Admin (`admin`)**: Single seeded system administrator (`flask --app app seed-admin`). Creates and assigns Trek Staff, creates/edits/deletes treks, blacklists or restores users and staff (immediately revoking access with `403` and restoring booked slots on trekker blacklist), views Chart.js analytics on `/api/admin/dashboard`, and triggers reminder/report jobs on demand.
+- **Trek Staff (`staff`)**: Created only by the Admin (no self-registration). Manages assigned treks: adjusts available slot capacity safely, transitions trek lifecycle (`Approved -> Open <-> Closed -> Ongoing -> Completed`), inspects participant rosters, and cancels participant bookings.
+- **Trekker (`user`)**: Self-registers and signs in via role-verified JWT, browses/filters open treks, completes simulated booking payments, tracks booking history, cancels upcoming bookings (with automatic slot restoration and re-booking support via partial unique index), exports booking history as CSV, and updates profile/password.
 
 ---
 
 ## Tech Stack
 
-- **Backend**: Python, Flask, SQLite + Flask-SQLAlchemy, Flask-JWT-Extended, Flask-CORS, Flask-Caching (`RedisCache`, Redis DB `/1`, key prefix `mad2_trek:`, default TTL `120s`, public stats TTL `180s`), Celery + Celery Beat (`celery[redis]`, `redis`, `packaging`) on Redis DB `/0`, `python-dotenv`, Mailpit SMTP (`localhost:1025` / Web UI `http://localhost:8025`), optional Google Chat webhook (`GCHAT_WEBHOOK_URL`).
-- **Frontend**: Vue 3 (`^3.5.13`), Vue Router (`^4.5.0`), Vite (`^6.1.0`), Bootstrap 5 (`^5.3.3`), Chart.js (`^4.6.3`), PWA support (`manifest.json` + `sw.js`).
+- **Backend:** Python `3.14`, Flask `3.1.3`, PostgreSQL (`psycopg[binary]`), Flask-SQLAlchemy, Flask-Migrate (Alembic), Flask-JWT-Extended, Flask-CORS, Flask-Caching (`RedisCache`, key prefix `mad2_trek:`), Celery + Celery Beat (`celery[redis]`) for local/container async tasks, `python-dotenv`, `gunicorn`.
+- **Database & Cache:**
+  - **Production:** Vercel Marketplace **Neon Postgres** + **Redis** (`rediss://` single-DB compatible via prefix isolation)
+  - **Local:** Docker Compose (`postgres:16-alpine` on `5432`, `redis:7-alpine` DB `/0` Celery & DB `/1` cache on `6379`, `axllent/mailpit` SMTP on `1025` / Web UI `http://localhost:8025`)
+- **Frontend:** Vue 3 (`^3.5.13`), Vue Router (`^4.5.0`, history mode with SPA rewrite), Vite (`^6.1.0`), Bootstrap 5 (`^5.3.3`), Chart.js (`^4.6.3`), installable PWA (`manifest.json` + `sw.js`).
+- **Concurrency & Data Integrity:** `SELECT ... FOR UPDATE` row locks on trek slot mutations, database `CheckConstraint`s (`total_slots >= 0`, `available_slots >= 0`, `available_slots <= total_slots`), and PostgreSQL partial unique index `uq_active_user_trek_booking` preventing duplicate active bookings while allowing re-booking after cancellation.
 
 ---
 
@@ -33,49 +47,53 @@ Trekking Management Application V2 built for the **IITM MAD-II** project. It sup
    npm install
    ```
 
-3. **Optional environment configuration**:
-   `backend/config.py` loads `.env` from the repository root or `backend/.env` with working local defaults (`SQLite` at `backend/trekking.sqlite3`, `CELERY_BROKER_URL=redis://localhost:6379/0`, `CACHE_REDIS_URL=redis://localhost:6379/1`, `SMTP_HOST=localhost`, `SMTP_PORT=1025`, `CELERY_TIMEZONE=Asia/Kolkata`). Set `GCHAT_WEBHOOK_URL` or `CELERY_DEMO_INTERVAL_SECONDS` in `.env` if needed.
+3. **Configure environment files**:
+   - Copy `backend/.env.example` to `backend/.env` and set strong local values for `SECRET_KEY`, `JWT_SECRET_KEY`, `CRON_SECRET`, `DATABASE_URL`, `REDIS_*`, `SMTP_*`, `CORS_ORIGINS`, and `ADMIN_*`.
+   - Copy `frontend/.env.example` to `frontend/.env` (`VITE_API_BASE_URL=http://localhost:5000`).
+   - Both `.env` files are gitignored. Never commit real credentials.
 
 ---
 
 ## Running the Application Locally
 
-Start Redis and Mailpit first, then run the 4 application processes in separate terminals:
-
-1. **Redis (WSL2)** — broker/result backend (`DB /0`) and Flask cache (`DB /1`):
+1. **Start infrastructure via Docker Compose** (from repo root):
    ```powershell
-   wsl -e service redis-server start
+   docker compose up -d postgres redis mailpit
    ```
+   - PostgreSQL: `localhost:5432`
+   - Redis: `localhost:6379` (`DB /0` Celery broker/results, `DB /1` Flask-Caching)
+   - Mailpit: SMTP `localhost:1025`, Web inbox `http://localhost:8025`
 
-2. **Mailpit (local SMTP capture & Web UI)**:
-   - SMTP listens on `localhost:1025`
-   - Web inbox UI at `http://localhost:8025`
-
-3. **Flask Backend API** (`http://localhost:5000`, health check `GET /api/health`):
+2. **Apply database migrations and seed the Admin account**:
    ```powershell
    cd backend
-   ..\venv\Scripts\python.exe app.py
+   ..\venv\Scripts\flask.exe --app app db upgrade
+   ..\venv\Scripts\flask.exe --app app seed-admin
    ```
 
-4. **Celery Worker** (required for async CSV exports and executing scheduled jobs; use `--pool=solo` on Windows):
-   ```powershell
-   cd backend
-   ..\venv\Scripts\celery.exe -A celery_app.celery worker --loglevel=info --pool=solo
-   ```
+3. **Run the application processes** (separate terminals):
+   - **Flask Backend API** (`http://localhost:5000`):
+     ```powershell
+     cd backend
+     ..\venv\Scripts\python.exe app.py
+     ```
+   - **Celery Worker** (required locally for async CSV exports and scheduled jobs; use `--pool=solo` on Windows):
+     ```powershell
+     cd backend
+     ..\venv\Scripts\celery.exe -A celery_app.celery worker --loglevel=info --pool=solo
+     ```
+   - **Celery Beat** (`Asia/Kolkata` schedule):
+     ```powershell
+     cd backend
+     ..\venv\Scripts\celery.exe -A celery_app.celery beat --loglevel=info
+     ```
+   - **Vue Frontend Dev Server** (`http://localhost:5173`):
+     ```powershell
+     cd frontend
+     npm run dev
+     ```
 
-5. **Celery Beat** (runs scheduled jobs in `Asia/Kolkata`):
-   ```powershell
-   cd backend
-   ..\venv\Scripts\celery.exe -A celery_app.celery beat --loglevel=info
-   ```
-
-6. **Vue Frontend Dev Server** (`http://localhost:5173`):
-   ```powershell
-   cd frontend
-   npm run dev
-   ```
-
-7. **Frontend Production Build**:
+4. **Frontend Production Build**:
    ```powershell
    cd frontend
    npm run build
@@ -85,24 +103,46 @@ Start Redis and Mailpit first, then run the 4 application processes in separate 
 
 ## Seeded Admin Account
 
-Run `..\venv\Scripts\flask.exe --app app seed-admin` (from `backend/`) after `db upgrade` to idempotently seed the single Admin account from `backend/.env`:
+Run `..\venv\Scripts\flask.exe --app app seed-admin` (from `backend/`) after `db upgrade` to idempotently create the single Admin account from `backend/.env` (or Vercel environment variables in production):
 
-- **Username**: configured via `ADMIN_USERNAME`
-- **Email**: configured via `ADMIN_EMAIL`
-- **Password**: configured via `ADMIN_PASSWORD`
-- **Full Name**: configured via `ADMIN_NAME`
+- **Username:** `ADMIN_USERNAME`
+- **Email:** `ADMIN_EMAIL`
+- **Password:** `ADMIN_PASSWORD`
+- **Full Name:** `ADMIN_NAME`
+
+---
+
+## Cloud Deployment (Vercel)
+
+This monorepo deploys as **two separate Vercel projects**:
+
+1. **Backend (`trekking-management-remastered`):**
+   - Root Directory: `backend`, Framework Preset: `Flask` (`backend/.python-version` = `3.14`, `backend/vercel.json`)
+   - Storage: Neon Postgres (Free) + Redis (Free) via Vercel Marketplace (auto-resolves `DATABASE_URL`/`POSTGRES_URL` and `REDIS_CACHE_URL`/`REDIS_URL`/`*_REDIS_URL`)
+   - Required Production Env Vars: `FLASK_ENV=production`, `SECRET_KEY`, `JWT_SECRET_KEY`, `CRON_SECRET`, `CORS_ORIGINS`, `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`
+   - Optional Cloud SMTP Env Vars (for email delivery/sandbox testing via Mailtrap, Ethereal, Brevo, etc.): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_USE_TLS=true`, `SMTP_FROM_EMAIL`
+   - Bootstrap migrations + idempotent admin seed: `POST /api/cron/bootstrap` with `Authorization: Bearer <CRON_SECRET>`
+
+2. **Frontend (`trekking-management-web`):**
+   - Root Directory: `frontend`, Framework Preset: `Vite`, Build Command: `npm run build`, Output Directory: `dist`
+   - SPA history-mode rewrite configured in `frontend/vercel.json`
+   - Required Env Var: `VITE_API_BASE_URL=https://trekking-management-remastered.vercel.app`
 
 ---
 
 ## Scheduled & Asynchronous Background Jobs
 
-- `tasks.reminders.send_daily_trek_reminders`: Scheduled daily at `08:00` IST (or every `CELERY_DEMO_INTERVAL_SECONDS` seconds when set `> 0`) to notify trekkers with `Booked` reservations starting within the next 24–48 hours via email (and optional Google Chat webhook).
-- `tasks.reports.send_monthly_activity_report`: Scheduled on day `1` of every month at `09:00` IST to email the styled HTML monthly summary (`backend/templates/monthly_report.html`) to the Admin.
-- `tasks.exports.export_user_bookings_csv`: Triggered by a Trekker (`POST /api/user/bookings/export`), writes a timestamped CSV to `backend/exports/`, emails a completion notification, and exposes polling/download endpoints.
+- **`tasks.reminders.send_daily_trek_reminders`:** Daily at `08:00` IST locally via Celery Beat, or `0 3 * * *` UTC on Vercel Cron (`GET /api/cron/daily-reminders`, guarded by `CRON_SECRET`). Sends reminders for `Booked` treks starting within 24–48 hours.
+- **`tasks.reports.send_monthly_activity_report`:** Day `1` of each month at `09:00` IST locally via Celery Beat, or `0 4 1 * *` UTC on Vercel Cron (`GET /api/cron/monthly-report`, guarded by `CRON_SECRET`). Emails the HTML summary (`backend/templates/monthly_report.html`) to the Admin.
+- **`tasks.exports.export_user_bookings_csv`:** Triggered via `POST /api/user/bookings/export`.
+  - **Local:** Queued via Celery, written to `backend/exports/`, emailed with attachment, and downloaded via Flask.
+  - **Vercel (`VERCEL=1`):** Generated statelessly in memory via `io.StringIO`, temporarily cached in Redis (with direct regeneration fallback if expired/unavailable), and streamed cleanly as `text/csv`.
 
 ---
 
 ## Issues Encountered & Resolutions
 
-1. **`ModuleNotFoundError: No module named 'packaging'` in `kombu.transport.redis` on Python 3.14**: Resolved by installing `packaging` in the virtual environment and adding it to `backend/requirements.txt`.
-2. **Celery `prefork` pool incompatibility on Windows**: Resolved by running the Celery worker with `--pool=solo`.
+1. **`ModuleNotFoundError: No module named 'packaging'` in `kombu.transport.redis` on Python 3.14:** Resolved by pinning `packaging==26.3` in `backend/requirements.txt`.
+2. **Celery `prefork` pool incompatibility on Windows:** Resolved by running the local worker with `--pool=solo`.
+3. **Stateless serverless CSV exports on Vercel:** Resolved by extracting `build_user_bookings_csv()` using `io.StringIO` with Redis caching and on-demand regeneration fallback when `VERCEL=1`.
+4. **Prefixed Vercel Marketplace Redis env var (`*_REDIS_URL`):** Resolved via `_resolve_redis_url()` in `backend/config.py`.
